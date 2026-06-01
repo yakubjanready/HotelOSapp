@@ -1,0 +1,138 @@
+/* HotelOS dashboard styling: colour-coded room states and a live layout. */
+:root {
+  --clean: #2e7d32;
+  --dirty: #c62828;
+  --cleaning: #1565c0;
+  --maintenance: #6a1b9a;
+  --occupied: #ef6c00;
+  --bg: #0f1419;
+  --panel: #1b2430;
+  --text: #e6edf3;
+  --muted: #9aa7b4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 24px;
+  background: var(--panel);
+  border-bottom: 1px solid #2a3644;
+}
+
+header h1 { font-size: 20px; margin: 0; }
+
+#connbar { display: flex; align-items: center; gap: 8px; }
+
+#token {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #2a3644;
+  background: #0f1722;
+  color: var(--text);
+}
+
+#connect {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+}
+
+.status {
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 12px;
+}
+.status.on { background: rgba(46, 125, 50, 0.25); color: #7ee787; }
+.status.off { background: rgba(198, 40, 40, 0.25); color: #ff7b72; }
+
+main { padding: 24px; }
+section { margin-bottom: 28px; }
+h2 { font-size: 16px; color: var(--muted); border-bottom: 1px solid #2a3644; padding-bottom: 6px; }
+
+.rooms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+}
+
+.room {
+  border-radius: 10px;
+  padding: 12px;
+  color: white;
+  min-height: 96px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease;
+}
+.room:hover { transform: translateY(-2px); }
+
+.room .room-no { font-size: 22px; font-weight: 700; }
+.room .room-type { font-size: 12px; opacity: 0.85; text-transform: capitalize; }
+.room .room-status { margin-top: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+.room .room-guest { margin-top: 6px; font-size: 13px; font-weight: 600; }
+
+.room.clean { background: var(--clean); }
+.room.dirty { background: var(--dirty); }
+.room.cleaning { background: var(--cleaning); }
+.room.maintenance { background: var(--maintenance); }
+.room.occupied { background: var(--occupied); }
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+@media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+
+.list { list-style: none; padding: 0; margin: 0; }
+.list li {
+  background: var(--panel);
+  border: 1px solid #2a3644;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.list li.empty { color: var(--muted); text-align: center; }
+
+.tag {
+  font-family: ui-monospace, monospace;
+  background: #0f1722;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-right: 6px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  text-transform: uppercase;
+  background: #334155;
+}
+.badge.received { background: #475569; }
+.badge.preparing { background: #1565c0; }
+.badge.delivering { background: #ef6c00; }
+.badge.open { background: #475569; }
+.badge.in_progress { background: #1565c0; }
+
+.prio { padding: 2px 8px; border-radius: 10px; font-size: 12px; text-transform: uppercase; }
+.prio-1 { background: var(--dirty); }
+.prio-2 { background: var(--occupied); }
+.prio-3 { background: var(--cleaning); }
+.prio-4 { background: #475569; }

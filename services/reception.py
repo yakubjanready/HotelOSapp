@@ -265,7 +265,7 @@ class ReceptionService:
     def _publish_checked_in(self, guest, room):
         """Announce a completed check-in on the broker."""
         self._broker.publish(TOPIC_GUEST_CHECKED_IN, {
-            "guest_id": guest.guest_id, "room_no": room.room_no,
+            "guest_id": guest.guest_id, "room_no": room.room_no, "full_name": guest.full_name,
             "room_type": room.room_type, "check_in_date": guest.check_in_date.isoformat()})
 
     def _publish_vacated(self, room, guest, bill):

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HotelOS — Operations Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header>
+    <h1>HotelOS — Operations Dashboard</h1>
+    <div id="connbar">
+      <input id="token" type="password" placeholder="API token" autocomplete="off" />
+      <button id="connect">Connect</button>
+      <span id="status" class="status off">disconnected</span>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <h2>Rooms</h2>
+      <div id="rooms" class="rooms-grid"></div>
+    </section>
+
+    <div class="two-col">
+      <section>
+        <h2>Active Room-Service Orders</h2>
+        <ul id="orders" class="list"></ul>
+      </section>
+
+      <section>
+        <h2>Open Maintenance Issues</h2>
+        <ul id="issues" class="list"></ul>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
