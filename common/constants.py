@@ -185,3 +185,23 @@ GUEST_NAME_PATTERN = r"^[A-Za-z][A-Za-z .'\-]*$"
 # NOTE: this is a development default. In production the token must come from a
 # secret store / environment variable, never be committed in source control.
 API_TOKEN = "hotelos-dev-secret-token"
+
+# ---------------------------------------------------------------------------
+# Event topics (published/consumed through the broker)
+# ---------------------------------------------------------------------------
+TOPIC_GUEST_CHECKED_IN = "guest.checked_in"
+TOPIC_ROOM_VACATED = "room.vacated"
+TOPIC_ORDER_CHARGED = "order.charged"
+TOPIC_ROOM_STATUS_CHANGED = "room.status_changed"
+
+# ---------------------------------------------------------------------------
+# Room-assignment preferences
+# ---------------------------------------------------------------------------
+PROXIMITY_ELEVATOR = "elevator"
+PROXIMITY_STAIRS = "stairs"
+
+# ---------------------------------------------------------------------------
+# Billing / identifiers
+# ---------------------------------------------------------------------------
+MIN_NIGHTS = 1  # an early checkout is still billed as at least one night
+GUEST_ID_PREFIX = "G"
