@@ -57,8 +57,16 @@ def build_rooms():
     rooms = []
     for room_no, room_type, floor, near_elevator, days_ago in _ROOM_SPECS:
         cleaned_at = _REFERENCE_TIME - timedelta(days=days_ago)
-        rooms.append(Room(room_no, room_type, floor, near_elevator=near_elevator,
-                          status=ROOM_CLEAN, last_cleaned_at=cleaned_at))
+        rooms.append(
+            Room(
+                room_no,
+                room_type,
+                floor,
+                near_elevator=near_elevator,
+                status=ROOM_CLEAN,
+                last_cleaned_at=cleaned_at,
+            )
+        )
     return rooms
 
 

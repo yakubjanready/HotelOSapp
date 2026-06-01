@@ -1,3 +1,5 @@
 [flake8]
 max-line-length = 100
-exclude = .git,__pycache__
+exclude = .git,__pycache__,venv,.venv
+# E203/W503 conflict with black's formatting; black is the source of truth.
+extend-ignore = E203, W503

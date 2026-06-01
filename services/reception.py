@@ -20,8 +20,7 @@ from datetime import datetime
 from typing import List, Optional
 
 import uvicorn
-from fastapi import FastAPI, status
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
 from common.broker_client import BrokerClient
@@ -41,26 +40,14 @@ from common.constants import (
     TOPIC_ROOM_STATUS_CHANGED,
     TOPIC_ROOM_VACATED,
 )
-from common.errors import (
-    HotelOSError,
-    NotFoundError,
-    RoomNotAvailableError,
-    SAFE_GENERIC_MESSAGE,
-    ValidationError,
-)
+from common.errors import NotFoundError, RoomNotAvailableError, ValidationError
 from common.logging_config import get_logger
 from common.models import Guest
+from common.rest import install_exception_handlers
 from common.seed_data import build_rooms
 from common.validation import validate_guest_name, validate_room_no, validate_room_type
 
 LOGGER = get_logger(__name__)
-
-# HotelOS error -> HTTP status mapping for safe REST responses.
-_ERROR_STATUS = {
-    ValidationError: status.HTTP_400_BAD_REQUEST,
-    RoomNotAvailableError: status.HTTP_409_CONFLICT,
-    NotFoundError: status.HTTP_404_NOT_FOUND,
-}
 
 
 class CheckinRequest(BaseModel):
@@ -86,6 +73,12 @@ class ReceptionService:
         self._inventory_by_no = {room.room_no: room for room in self._inventory}
         self._guests = {}  # room_no -> Guest
         self._guest_seq = 0
+        # Single lock guarding ALL inventory + guest mutations. FastAPI serves
+        # requests on a thread pool and the broker delivers room.status_changed
+        # events on its own listener thread, so assignment, billing, and event
+        # handlers can run concurrently on the same room. Holding this lock makes
+        # each state change atomic and guarantees two check-ins can never grab
+        # the same room (race-condition fix, TS-06; see README "Debugging notes").
         self._lock = threading.Lock()
         self._broker = broker or BrokerClient()
 
@@ -141,8 +134,7 @@ class ReceptionService:
     def _rank_key(self, room, proximity_pref):
         """Sort key: (oldest last_cleaned first, then proximity rank)."""
         # A never-recorded clean time counts as the longest clean (datetime.min).
-        return (room.last_cleaned_at or datetime.min,
-                self._proximity_rank(room, proximity_pref))
+        return (room.last_cleaned_at or datetime.min, self._proximity_rank(room, proximity_pref))
 
     def _proximity_rank(self, room, proximity_pref):
         """Step 6 tie-breaker: 0 for the preferred proximity, 1 otherwise."""
@@ -155,25 +147,33 @@ class ReceptionService:
     def _register_guest(self, guest_name, room):
         """Create and store a Guest for a freshly assigned room (holds the lock)."""
         self._guest_seq += 1
-        guest = Guest(guest_id=f"{GUEST_ID_PREFIX}{self._guest_seq}", full_name=guest_name,
-                      room_no=room.room_no, check_in_date=datetime.now(),
-                      nightly_rate=ROOM_PRICES[room.room_type])
+        guest = Guest(
+            guest_id=f"{GUEST_ID_PREFIX}{self._guest_seq}",
+            full_name=guest_name,
+            room_no=room.room_no,
+            check_in_date=datetime.now(),
+            nightly_rate=ROOM_PRICES[room.room_type],
+        )
         self._guests[room.room_no] = guest
         return guest
 
     def _no_room_message(self, room_type):
         """Build a safe RoomNotAvailableError message suggesting alternatives."""
-        alternatives = [other for other in ROOM_TYPES
-                        if other != room_type and self._has_clean(other)]
+        alternatives = [
+            other for other in ROOM_TYPES if other != room_type and self._has_clean(other)
+        ]
         if alternatives:
-            return (f"No clean '{room_type}' room available. "
-                    f"Alternatives: {', '.join(alternatives)}.")
+            return (
+                f"No clean '{room_type}' room available. "
+                f"Alternatives: {', '.join(alternatives)}."
+            )
         return f"No clean '{room_type}' room available; added to the waiting list."
 
     def _has_clean(self, room_type):
         """Return True if at least one CLEAN room of ``room_type`` exists."""
-        return any(room.room_type == room_type and room.status == ROOM_CLEAN
-                   for room in self._inventory)
+        return any(
+            room.room_type == room_type and room.status == ROOM_CLEAN for room in self._inventory
+        )
 
     # -- B) billing ---------------------------------------------------------
 
@@ -201,10 +201,17 @@ class ReceptionService:
         subtotal = room_charge + service_total + extras_total
         total = subtotal * (1.0 - guest.discount_rate)  # apply discount
         total = max(total, 0.0)  # never bill a negative amount
-        return {"guest_id": guest.guest_id, "room_no": guest.room_no, "nights": nights,
-                "room_charge": room_charge, "service_total": service_total,
-                "extras_total": extras_total, "subtotal": subtotal,
-                "discount_rate": guest.discount_rate, "total": total}
+        return {
+            "guest_id": guest.guest_id,
+            "room_no": guest.room_no,
+            "nights": nights,
+            "room_charge": room_charge,
+            "service_total": service_total,
+            "extras_total": extras_total,
+            "subtotal": subtotal,
+            "discount_rate": guest.discount_rate,
+            "total": total,
+        }
 
     def _nights_stayed(self, guest):
         """Return nights stayed, clamped to MIN_NIGHTS for early checkouts."""
@@ -264,14 +271,23 @@ class ReceptionService:
 
     def _publish_checked_in(self, guest, room):
         """Announce a completed check-in on the broker."""
-        self._broker.publish(TOPIC_GUEST_CHECKED_IN, {
-            "guest_id": guest.guest_id, "room_no": room.room_no, "full_name": guest.full_name,
-            "room_type": room.room_type, "check_in_date": guest.check_in_date.isoformat()})
+        self._broker.publish(
+            TOPIC_GUEST_CHECKED_IN,
+            {
+                "guest_id": guest.guest_id,
+                "room_no": room.room_no,
+                "full_name": guest.full_name,
+                "room_type": room.room_type,
+                "check_in_date": guest.check_in_date.isoformat(),
+            },
+        )
 
     def _publish_vacated(self, room, guest, bill):
         """Announce a checkout (room now free) on the broker."""
-        self._broker.publish(TOPIC_ROOM_VACATED, {
-            "room_no": room.room_no, "guest_id": guest.guest_id, "total": bill["total"]})
+        self._broker.publish(
+            TOPIC_ROOM_VACATED,
+            {"room_no": room.room_no, "guest_id": guest.guest_id, "total": bill["total"]},
+        )
 
     def rooms_snapshot(self):
         """Return a JSON-serializable snapshot of the current inventory."""
@@ -281,9 +297,15 @@ class ReceptionService:
     def _room_view(self, room):
         """Return one room as a plain dict for REST responses."""
         cleaned = room.last_cleaned_at.isoformat() if room.last_cleaned_at else None
-        return {"room_no": room.room_no, "room_type": room.room_type, "floor": room.floor,
-                "near_elevator": room.near_elevator, "status": room.status,
-                "last_cleaned_at": cleaned, "guest_id": room.current_guest_id}
+        return {
+            "room_no": room.room_no,
+            "room_type": room.room_type,
+            "floor": room.floor,
+            "near_elevator": room.near_elevator,
+            "status": room.status,
+            "last_cleaned_at": cleaned,
+            "guest_id": room.current_guest_id,
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -291,6 +313,7 @@ class ReceptionService:
 # ---------------------------------------------------------------------------
 app = FastAPI(title="HotelOS Reception Service")
 service = ReceptionService()
+install_exception_handlers(app)  # global safe error handling for every endpoint
 
 
 @app.on_event("startup")
@@ -299,47 +322,33 @@ def _startup():
     service.start()
 
 
-def _error_response(error):
-    """Map a HotelOSError to a safe JSON response (no stack trace leaks)."""
-    code = _ERROR_STATUS.get(type(error), status.HTTP_400_BAD_REQUEST)
-    return JSONResponse(status_code=code, content={"ok": False, "error": str(error)})
-
-
-def _run(thunk):
-    """Run ``thunk``; convert known/unknown errors into safe responses."""
-    try:
-        return {"ok": True, **thunk()}
-    except HotelOSError as error:
-        return _error_response(error)
-    except Exception:  # last-resort guard: never leak a traceback to the client
-        LOGGER.exception("Unhandled error in reception endpoint")
-        return JSONResponse(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                            content={"ok": False, "error": SAFE_GENERIC_MESSAGE})
-
-
 @app.post("/checkin")
 def checkin(request: CheckinRequest):
     """Validate the request, assign a room, and return the assignment."""
-    return _run(lambda: _assignment_view(service.assign_room(request)))
+    return {"ok": True, **_assignment_view(service.assign_room(request))}
 
 
 @app.post("/checkout/{room_no}")
 def checkout(room_no: int, request: Optional[CheckoutRequest] = None):
     """Compute and return the bill for ``room_no``, then free the room."""
     extras = request.extras if request else []
-    return _run(lambda: {"bill": service.calculate_bill(room_no, extras)})
+    return {"ok": True, "bill": service.calculate_bill(room_no, extras)}
 
 
 @app.get("/rooms")
 def rooms():
     """Return the current inventory snapshot."""
-    return _run(lambda: {"rooms": service.rooms_snapshot()})
+    return {"ok": True, "rooms": service.rooms_snapshot()}
 
 
 def _assignment_view(room):
     """Shape an assigned Room into the check-in REST response."""
-    return {"room_no": room.room_no, "room_type": room.room_type,
-            "floor": room.floor, "guest_id": room.current_guest_id}
+    return {
+        "room_no": room.room_no,
+        "room_type": room.room_type,
+        "floor": room.floor,
+        "guest_id": room.current_guest_id,
+    }
 
 
 def main():

@@ -23,16 +23,18 @@ from common.constants import API_TOKEN
 from common.errors import AuthError
 
 # Fields that must never appear in a public/dashboard view.
-SENSITIVE_FIELDS = frozenset({
-    "passport",
-    "payment",
-    "payment_details",
-    "card",
-    "card_number",
-    "nightly_rate",
-    "service_charges",
-    "discount_rate",
-})
+SENSITIVE_FIELDS = frozenset(
+    {
+        "passport",
+        "payment",
+        "payment_details",
+        "card",
+        "card_number",
+        "nightly_rate",
+        "service_charges",
+        "discount_rate",
+    }
+)
 
 
 def require_token(token):

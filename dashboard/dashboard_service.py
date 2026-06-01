@@ -47,6 +47,7 @@ from common.constants import (
 )
 from common.errors import AuthError
 from common.logging_config import get_logger
+from common.rest import install_exception_handlers
 from common.seed_data import build_rooms
 from common.security import require_token, to_public_view
 
@@ -58,9 +59,15 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 def _seed_room_view(room):
     """Build a JSON-safe view dict for a seed room (initial dashboard state)."""
     cleaned = room.last_cleaned_at.isoformat() if room.last_cleaned_at else None
-    return {"room_no": room.room_no, "room_type": room.room_type, "floor": room.floor,
-            "near_elevator": room.near_elevator, "status": room.status,
-            "last_cleaned_at": cleaned, "guest_id": room.current_guest_id}
+    return {
+        "room_no": room.room_no,
+        "room_type": room.room_type,
+        "floor": room.floor,
+        "near_elevator": room.near_elevator,
+        "status": room.status,
+        "last_cleaned_at": cleaned,
+        "guest_id": room.current_guest_id,
+    }
 
 
 class DashboardState:
@@ -120,9 +127,12 @@ class DashboardState:
     def _on_checked_in(self, payload):
         """Record a new guest and mark their room occupied."""
         room_no = payload.get("room_no")
-        self._guests[room_no] = {"guest_id": payload.get("guest_id"), "room_no": room_no,
-                                 "full_name": payload.get("full_name"),
-                                 "room_type": payload.get("room_type")}
+        self._guests[room_no] = {
+            "guest_id": payload.get("guest_id"),
+            "room_no": room_no,
+            "full_name": payload.get("full_name"),
+            "room_type": payload.get("room_type"),
+        }
         room = self._rooms.get(room_no)
         if room is not None:
             room["status"] = ROOM_OCCUPIED
@@ -150,9 +160,12 @@ class DashboardState:
     def _on_order_created(self, payload):
         """Track a newly created room-service order."""
         self._orders[payload.get("order_id")] = {
-            "order_id": payload.get("order_id"), "room_no": payload.get("room_no"),
-            "items": payload.get("items", []), "status": payload.get("status"),
-            "total": payload.get("total")}
+            "order_id": payload.get("order_id"),
+            "room_no": payload.get("room_no"),
+            "items": payload.get("items", []),
+            "status": payload.get("status"),
+            "total": payload.get("total"),
+        }
 
     def _on_order_status(self, payload):
         """Update an order's status; drop it once delivered (no longer active)."""
@@ -166,9 +179,13 @@ class DashboardState:
     def _on_issue_reported(self, payload):
         """Track a newly reported maintenance issue."""
         self._issues[payload.get("issue_id")] = {
-            "issue_id": payload.get("issue_id"), "room_no": payload.get("room_no"),
-            "urgency": payload.get("urgency"), "priority": payload.get("priority"),
-            "status": REQUEST_OPEN, "technician": None}
+            "issue_id": payload.get("issue_id"),
+            "room_no": payload.get("room_no"),
+            "urgency": payload.get("urgency"),
+            "priority": payload.get("priority"),
+            "status": REQUEST_OPEN,
+            "technician": None,
+        }
 
     def _on_issue_assigned(self, payload):
         """Mark an issue assigned to a technician."""
@@ -259,6 +276,7 @@ class DashboardService:
 # ---------------------------------------------------------------------------
 app = FastAPI(title="HotelOS Dashboard")
 dashboard = DashboardService()
+install_exception_handlers(app)  # global safe error handling for HTTP endpoints
 
 
 @app.on_event("startup")
@@ -290,6 +308,9 @@ async def websocket_endpoint(websocket: WebSocket):
         while True:
             await websocket.receive_text()  # keep the connection open
     except WebSocketDisconnect:
+        dashboard.manager.disconnect(websocket)
+    except Exception:  # any other failure: log and drop the client safely
+        LOGGER.exception("WebSocket client error")
         dashboard.manager.disconnect(websocket)
 
 

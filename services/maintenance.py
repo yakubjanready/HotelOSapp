@@ -19,8 +19,7 @@ import heapq
 import threading
 
 import uvicorn
-from fastapi import FastAPI, status
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 from pydantic import BaseModel
 
 from common.broker_client import BrokerClient
@@ -36,24 +35,14 @@ from common.constants import (
     TOPIC_MAINTENANCE_RESOLVED,
     URGENCY_PRIORITY,
 )
-from common.errors import (
-    HotelOSError,
-    NotFoundError,
-    SAFE_GENERIC_MESSAGE,
-    ValidationError,
-)
+from common.errors import NotFoundError, ValidationError
 from common.logging_config import get_logger
 from common.models import MaintenanceRequest
+from common.rest import install_exception_handlers
 from common.seed_data import build_rooms, build_technicians
 from common.validation import validate_room_no, validate_urgency
 
 LOGGER = get_logger(__name__)
-
-# HotelOS error -> HTTP status mapping for safe REST responses.
-_ERROR_STATUS = {
-    ValidationError: status.HTTP_400_BAD_REQUEST,
-    NotFoundError: status.HTTP_404_NOT_FOUND,
-}
 
 
 class ReportRequest(BaseModel):
@@ -65,9 +54,14 @@ class ReportRequest(BaseModel):
 
 def issue_to_dict(request):
     """Render a MaintenanceRequest as a plain dict (with its numeric priority)."""
-    return {"issue_id": request.issue_id, "room_no": request.room_no,
-            "urgency": request.urgency, "priority": URGENCY_PRIORITY[request.urgency],
-            "status": request.status, "technician": request.technician}
+    return {
+        "issue_id": request.issue_id,
+        "room_no": request.room_no,
+        "urgency": request.urgency,
+        "priority": URGENCY_PRIORITY[request.urgency],
+        "status": request.status,
+        "technician": request.technician,
+    }
 
 
 class MaintenanceService:
@@ -121,8 +115,10 @@ class MaintenanceService:
     def issues_snapshot(self):
         """Return open issues, most urgent first (priority, then arrival time)."""
         with self._lock:
-            ordered = sorted(self._open.values(),
-                             key=lambda req: (URGENCY_PRIORITY[req.urgency], req.reported_at))
+            ordered = sorted(
+                self._open.values(),
+                key=lambda req: (URGENCY_PRIORITY[req.urgency], req.reported_at),
+            )
             return [issue_to_dict(req) for req in ordered]
 
     # -- internal helpers (all assume the lock is held) ---------------------
@@ -130,8 +126,12 @@ class MaintenanceService:
     def _create_request(self, room_no, urgency):
         """Create an OPEN MaintenanceRequest and track it in the open map."""
         self._issue_seq += 1
-        request = MaintenanceRequest(issue_id=f"{ISSUE_ID_PREFIX}{self._issue_seq}",
-                                     room_no=room_no, urgency=urgency, status=REQUEST_OPEN)
+        request = MaintenanceRequest(
+            issue_id=f"{ISSUE_ID_PREFIX}{self._issue_seq}",
+            room_no=room_no,
+            urgency=urgency,
+            status=REQUEST_OPEN,
+        )
         self._open[request.issue_id] = request
         return request
 
@@ -157,8 +157,7 @@ class MaintenanceService:
 
     def _technician_by_id(self, technician_id):
         """Look up a technician by id, or None if not found."""
-        return next((tech for tech in self._technicians
-                     if tech.staff_id == technician_id), None)
+        return next((tech for tech in self._technicians if tech.staff_id == technician_id), None)
 
     def _require_assigned(self, issue_id):
         """Return an open, currently-assigned issue or raise a safe error."""
@@ -173,20 +172,33 @@ class MaintenanceService:
 
     def _publish_reported(self, request):
         """Announce a newly reported issue on the broker."""
-        self._broker.publish(TOPIC_MAINTENANCE_REPORTED, {
-            "issue_id": request.issue_id, "room_no": request.room_no,
-            "urgency": request.urgency, "priority": URGENCY_PRIORITY[request.urgency]})
+        self._broker.publish(
+            TOPIC_MAINTENANCE_REPORTED,
+            {
+                "issue_id": request.issue_id,
+                "room_no": request.room_no,
+                "urgency": request.urgency,
+                "priority": URGENCY_PRIORITY[request.urgency],
+            },
+        )
 
     def _publish_assigned(self, request, technician):
         """Announce that an issue was assigned to a technician."""
-        self._broker.publish(TOPIC_MAINTENANCE_ASSIGNED, {
-            "issue_id": request.issue_id, "room_no": request.room_no,
-            "technician_id": technician.staff_id, "technician_name": technician.name})
+        self._broker.publish(
+            TOPIC_MAINTENANCE_ASSIGNED,
+            {
+                "issue_id": request.issue_id,
+                "room_no": request.room_no,
+                "technician_id": technician.staff_id,
+                "technician_name": technician.name,
+            },
+        )
 
     def _publish_resolved(self, request):
         """Announce that an issue was resolved."""
-        self._broker.publish(TOPIC_MAINTENANCE_RESOLVED, {
-            "issue_id": request.issue_id, "room_no": request.room_no})
+        self._broker.publish(
+            TOPIC_MAINTENANCE_RESOLVED, {"issue_id": request.issue_id, "room_no": request.room_no}
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -194,6 +206,7 @@ class MaintenanceService:
 # ---------------------------------------------------------------------------
 app = FastAPI(title="HotelOS Maintenance Service")
 service = MaintenanceService()
+install_exception_handlers(app)  # global safe error handling for every endpoint
 
 
 @app.on_event("startup")
@@ -202,40 +215,22 @@ def _startup():
     service.start()
 
 
-def _error_response(error):
-    """Map a HotelOSError to a safe JSON response (no stack trace leaks)."""
-    code = _ERROR_STATUS.get(type(error), status.HTTP_400_BAD_REQUEST)
-    return JSONResponse(status_code=code, content={"ok": False, "error": str(error)})
-
-
-def _run(thunk):
-    """Run ``thunk``; convert known/unknown errors into safe responses."""
-    try:
-        return {"ok": True, **thunk()}
-    except HotelOSError as error:
-        return _error_response(error)
-    except Exception:  # last-resort guard: never leak a traceback to the client
-        LOGGER.exception("Unhandled error in maintenance endpoint")
-        return JSONResponse(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                            content={"ok": False, "error": SAFE_GENERIC_MESSAGE})
-
-
 @app.post("/report")
 def report(request: ReportRequest):
     """Report a maintenance issue; assign a technician if one is free."""
-    return _run(lambda: _dispatch_view(*service.report(request.room_no, request.urgency)))
+    return {"ok": True, **_dispatch_view(*service.report(request.room_no, request.urgency))}
 
 
 @app.post("/resolve/{issue_id}")
 def resolve(issue_id: str):
     """Resolve an assigned issue and dispatch the next waiting one."""
-    return _run(lambda: _dispatch_view(*service.resolve(issue_id)))
+    return {"ok": True, **_dispatch_view(*service.resolve(issue_id))}
 
 
 @app.get("/issues")
 def issues():
     """Return the open issues ordered by priority."""
-    return _run(lambda: {"issues": service.issues_snapshot()})
+    return {"ok": True, "issues": service.issues_snapshot()}
 
 
 def _dispatch_view(request, assignment):
@@ -248,9 +243,11 @@ def _dispatch_view(request, assignment):
     view = {"issue": issue_to_dict(request), "assignment": None}
     if assignment is not None:
         next_request, technician = assignment
-        view["assignment"] = {"issue_id": next_request.issue_id,
-                              "technician_id": technician.staff_id,
-                              "technician_name": technician.name}
+        view["assignment"] = {
+            "issue_id": next_request.issue_id,
+            "technician_id": technician.staff_id,
+            "technician_name": technician.name,
+        }
     return view
 
 

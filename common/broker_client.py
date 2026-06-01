@@ -61,8 +61,13 @@ class BrokerClient:
 
     def publish(self, topic, payload):
         """Publish ``payload`` to ``topic`` through the broker."""
-        self._send({MESSAGE_KEY_ACTION: ACTION_PUBLISH, MESSAGE_KEY_TOPIC: topic,
-                    MESSAGE_KEY_PAYLOAD: payload})
+        self._send(
+            {
+                MESSAGE_KEY_ACTION: ACTION_PUBLISH,
+                MESSAGE_KEY_TOPIC: topic,
+                MESSAGE_KEY_PAYLOAD: payload,
+            }
+        )
 
     def subscribe(self, topic, callback):
         """Subscribe to ``topic``; ``callback(topic, payload)`` runs in the listener thread."""
@@ -124,15 +129,17 @@ class BrokerClient:
                 self._resubscribe()
                 return
             except OSError as error:
-                LOGGER.warning("Reconnect failed: %s; retrying in %ss",
-                               error, RECONNECT_DELAY_SECONDS)
+                LOGGER.warning(
+                    "Reconnect failed: %s; retrying in %ss", error, RECONNECT_DELAY_SECONDS
+                )
                 time.sleep(RECONNECT_DELAY_SECONDS)
 
     def _resubscribe(self):
         """Re-send every known subscription after reconnecting. Holds the lock."""
         for topic in self._callbacks:
-            data = (json.dumps({MESSAGE_KEY_ACTION: ACTION_SUBSCRIBE,
-                                MESSAGE_KEY_TOPIC: topic}) + "\n").encode(ENCODING)
+            data = (
+                json.dumps({MESSAGE_KEY_ACTION: ACTION_SUBSCRIBE, MESSAGE_KEY_TOPIC: topic}) + "\n"
+            ).encode(ENCODING)
             self._sock.sendall(data)
 
     def _listen_loop(self):

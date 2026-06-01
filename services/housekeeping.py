@@ -17,8 +17,7 @@ from collections import deque
 from datetime import datetime
 
 import uvicorn
-from fastapi import FastAPI, status
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 
 from common.broker_client import BrokerClient
 from common.constants import (
@@ -30,15 +29,13 @@ from common.constants import (
     TOPIC_ROOM_STATUS_CHANGED,
     TOPIC_ROOM_VACATED,
 )
-from common.errors import HotelOSError, SAFE_GENERIC_MESSAGE, ValidationError
+from common.errors import ValidationError
 from common.logging_config import get_logger
+from common.rest import install_exception_handlers
 from common.seed_data import build_rooms
 from common.validation import validate_room_no
 
 LOGGER = get_logger(__name__)
-
-# HotelOS error -> HTTP status mapping for safe REST responses.
-_ERROR_STATUS = {ValidationError: status.HTTP_400_BAD_REQUEST}
 
 
 class HousekeepingService:
@@ -116,6 +113,7 @@ class HousekeepingService:
 # ---------------------------------------------------------------------------
 app = FastAPI(title="HotelOS Housekeeping Service")
 service = HousekeepingService()
+install_exception_handlers(app)  # global safe error handling for every endpoint
 
 
 @app.on_event("startup")
@@ -124,34 +122,16 @@ def _startup():
     service.start()
 
 
-def _error_response(error):
-    """Map a HotelOSError to a safe JSON response (no stack trace leaks)."""
-    code = _ERROR_STATUS.get(type(error), status.HTTP_400_BAD_REQUEST)
-    return JSONResponse(status_code=code, content={"ok": False, "error": str(error)})
-
-
-def _run(thunk):
-    """Run ``thunk``; convert known/unknown errors into safe responses."""
-    try:
-        return {"ok": True, **thunk()}
-    except HotelOSError as error:
-        return _error_response(error)
-    except Exception:  # last-resort guard: never leak a traceback to the client
-        LOGGER.exception("Unhandled error in housekeeping endpoint")
-        return JSONResponse(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                            content={"ok": False, "error": SAFE_GENERIC_MESSAGE})
-
-
 @app.post("/clean/{room_no}")
 def clean(room_no: int):
     """Start cleaning a queued room (publishes CLEANING, then CLEAN)."""
-    return _run(lambda: {"room_no": service.clean(room_no), "status": ROOM_CLEANING})
+    return {"ok": True, "room_no": service.clean(room_no), "status": ROOM_CLEANING}
 
 
 @app.get("/queue")
 def queue():
     """Return the current cleaning queue."""
-    return _run(lambda: {"queue": service.queue_snapshot()})
+    return {"ok": True, "queue": service.queue_snapshot()}
 
 
 def main():

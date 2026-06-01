@@ -29,8 +29,16 @@ class Room:
     change state through the ``mark_*`` methods rather than assigning directly.
     """
 
-    def __init__(self, room_no, room_type, floor, near_elevator=False,
-                 status=ROOM_CLEAN, last_cleaned_at=None, current_guest_id=None):
+    def __init__(
+        self,
+        room_no,
+        room_type,
+        floor,
+        near_elevator=False,
+        status=ROOM_CLEAN,
+        last_cleaned_at=None,
+        current_guest_id=None,
+    ):
         self.room_no = room_no
         self.room_type = room_type
         self.floor = floor
@@ -77,8 +85,15 @@ class Room:
 class Guest:
     """A staying guest, their room, and the charges accrued during the stay."""
 
-    def __init__(self, guest_id, full_name, room_no, check_in_date, nightly_rate,
-                 discount_rate=DEFAULT_DISCOUNT_RATE):
+    def __init__(
+        self,
+        guest_id,
+        full_name,
+        room_no,
+        check_in_date,
+        nightly_rate,
+        discount_rate=DEFAULT_DISCOUNT_RATE,
+    ):
         self.guest_id = guest_id
         self.full_name = full_name
         self.room_no = room_no
@@ -120,8 +135,9 @@ class Order:
 class MaintenanceRequest:
     """A reported maintenance issue for a room, with urgency and assignment."""
 
-    def __init__(self, issue_id, room_no, urgency, reported_at=None,
-                 status=REQUEST_OPEN, technician=None):
+    def __init__(
+        self, issue_id, room_no, urgency, reported_at=None, status=REQUEST_OPEN, technician=None
+    ):
         self.issue_id = issue_id
         self.room_no = room_no
         self.urgency = urgency
@@ -130,5 +146,7 @@ class MaintenanceRequest:
         self.technician = technician
 
     def __repr__(self):
-        return (f"MaintenanceRequest(issue_id={self.issue_id!r}, "
-                f"urgency={self.urgency!r}, status={self.status!r})")
+        return (
+            f"MaintenanceRequest(issue_id={self.issue_id!r}, "
+            f"urgency={self.urgency!r}, status={self.status!r})"
+        )

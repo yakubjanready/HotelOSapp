@@ -18,8 +18,7 @@ from collections import deque
 from typing import List
 
 import uvicorn
-from fastapi import FastAPI, status
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 from pydantic import BaseModel
 
 from common.broker_client import BrokerClient
@@ -34,24 +33,14 @@ from common.constants import (
     TOPIC_ORDER_CREATED,
     TOPIC_ORDER_STATUS_CHANGED,
 )
-from common.errors import (
-    HotelOSError,
-    NotFoundError,
-    SAFE_GENERIC_MESSAGE,
-    ValidationError,
-)
+from common.errors import NotFoundError, ValidationError
 from common.logging_config import get_logger
 from common.models import Order
+from common.rest import install_exception_handlers
 from common.seed_data import build_rooms
 from common.validation import validate_order_items, validate_room_no
 
 LOGGER = get_logger(__name__)
-
-# HotelOS error -> HTTP status mapping for safe REST responses.
-_ERROR_STATUS = {
-    ValidationError: status.HTTP_400_BAD_REQUEST,
-    NotFoundError: status.HTTP_404_NOT_FOUND,
-}
 
 
 class OrderRequest(BaseModel):
@@ -85,8 +74,12 @@ class RoomService:
         items = validate_order_items(items)  # every item must exist on the menu
         with self._lock:
             self._order_seq += 1
-            order = Order(order_id=f"{ORDER_ID_PREFIX}{self._order_seq}", room_no=room_no,
-                          items=items, status=ORDER_RECEIVED)
+            order = Order(
+                order_id=f"{ORDER_ID_PREFIX}{self._order_seq}",
+                room_no=room_no,
+                items=items,
+                status=ORDER_RECEIVED,
+            )
             self._queue.append(order)
             self._by_id[order.order_id] = order
         self._publish_created(order)
@@ -124,21 +117,29 @@ class RoomService:
 
     def _publish_created(self, order):
         """Announce a newly created order on the broker."""
-        self._broker.publish(TOPIC_ORDER_CREATED, {
-            "order_id": order.order_id, "room_no": order.room_no,
-            "items": list(order.items), "status": order.status,
-            "total": order.total_price()})
+        self._broker.publish(
+            TOPIC_ORDER_CREATED,
+            {
+                "order_id": order.order_id,
+                "room_no": order.room_no,
+                "items": list(order.items),
+                "status": order.status,
+                "total": order.total_price(),
+            },
+        )
 
     def _publish_status(self, order_id, new_status):
         """Announce an order status transition on the broker."""
-        self._broker.publish(TOPIC_ORDER_STATUS_CHANGED, {
-            "order_id": order_id, "status": new_status})
+        self._broker.publish(
+            TOPIC_ORDER_STATUS_CHANGED, {"order_id": order_id, "status": new_status}
+        )
 
     def _publish_charged(self, order_id, room_no, amount):
         """Announce the delivered order's charge for Reception to bill."""
-        self._broker.publish(TOPIC_ORDER_CHARGED, {
-            "room_no": room_no, "amount": amount,
-            "description": f"Room service order {order_id}"})
+        self._broker.publish(
+            TOPIC_ORDER_CHARGED,
+            {"room_no": room_no, "amount": amount, "description": f"Room service order {order_id}"},
+        )
 
     def orders_snapshot(self):
         """Return all current orders with their statuses (arrival order)."""
@@ -147,9 +148,13 @@ class RoomService:
 
     def _order_view(self, order):
         """Return one order as a plain dict for REST responses."""
-        return {"order_id": order.order_id, "room_no": order.room_no,
-                "items": list(order.items), "status": order.status,
-                "total": order.total_price()}
+        return {
+            "order_id": order.order_id,
+            "room_no": order.room_no,
+            "items": list(order.items),
+            "status": order.status,
+            "total": order.total_price(),
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -157,6 +162,7 @@ class RoomService:
 # ---------------------------------------------------------------------------
 app = FastAPI(title="HotelOS Room Service")
 service = RoomService()
+install_exception_handlers(app)  # global safe error handling for every endpoint
 
 
 @app.on_event("startup")
@@ -165,48 +171,34 @@ def _startup():
     service.start()
 
 
-def _error_response(error):
-    """Map a HotelOSError to a safe JSON response (no stack trace leaks)."""
-    code = _ERROR_STATUS.get(type(error), status.HTTP_400_BAD_REQUEST)
-    return JSONResponse(status_code=code, content={"ok": False, "error": str(error)})
-
-
-def _run(thunk):
-    """Run ``thunk``; convert known/unknown errors into safe responses."""
-    try:
-        return {"ok": True, **thunk()}
-    except HotelOSError as error:
-        return _error_response(error)
-    except Exception:  # last-resort guard: never leak a traceback to the client
-        LOGGER.exception("Unhandled error in room-service endpoint")
-        return JSONResponse(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                            content={"ok": False, "error": SAFE_GENERIC_MESSAGE})
-
-
 @app.post("/order")
 def create_order(request: OrderRequest):
     """Place a new room-service order and return it."""
-    return _run(lambda: {"order": _order_view(service.create_order(request.room_no,
-                                                                    request.items))})
+    order = service.create_order(request.room_no, request.items)
+    return {"ok": True, "order": _order_view(order)}
 
 
 @app.post("/order/{order_id}/advance")
 def advance_order(order_id: str):
     """Advance an order to its next lifecycle state."""
-    return _run(lambda: {"order": _order_view(service.advance(order_id))})
+    return {"ok": True, "order": _order_view(service.advance(order_id))}
 
 
 @app.get("/orders")
 def orders():
     """Return all current orders and their statuses."""
-    return _run(lambda: {"orders": service.orders_snapshot()})
+    return {"ok": True, "orders": service.orders_snapshot()}
 
 
 def _order_view(order):
     """Shape an Order into a REST response body."""
-    return {"order_id": order.order_id, "room_no": order.room_no,
-            "items": list(order.items), "status": order.status,
-            "total": order.total_price()}
+    return {
+        "order_id": order.order_id,
+        "room_no": order.room_no,
+        "items": list(order.items),
+        "status": order.status,
+        "total": order.total_price(),
+    }
 
 
 def main():

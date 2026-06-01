@@ -38,8 +38,9 @@ _PASS, _FAIL = [], []
 def request(method, url, body=None):
     """Send an HTTP request and return ``(status_code, parsed_json)``."""
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method,
-                                 headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(
+        url, data=data, method=method, headers={"Content-Type": "application/json"}
+    )
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
             return resp.status, json.loads(resp.read())
@@ -49,8 +50,12 @@ def request(method, url, body=None):
 
 def checkin(room_type, guest_name, floor_pref=None, proximity_pref=None):
     """POST /checkin."""
-    body = {"room_type": room_type, "guest_name": guest_name,
-            "floor_pref": floor_pref, "proximity_pref": proximity_pref}
+    body = {
+        "room_type": room_type,
+        "guest_name": guest_name,
+        "floor_pref": floor_pref,
+        "proximity_pref": proximity_pref,
+    }
     return request("POST", f"{RECEPTION}/checkin", body)
 
 
@@ -132,8 +137,12 @@ def poll(predicate, timeout=6.0, interval=0.2):
 
 def wait_for_ready(timeout=30.0):
     """Block until every service answers its GET endpoint, or give up."""
-    endpoints = [f"{RECEPTION}/rooms", f"{HOUSEKEEPING}/queue",
-                 f"{ROOMSERVICE}/orders", f"{MAINTENANCE}/issues"]
+    endpoints = [
+        f"{RECEPTION}/rooms",
+        f"{HOUSEKEEPING}/queue",
+        f"{ROOMSERVICE}/orders",
+        f"{MAINTENANCE}/issues",
+    ]
     deadline = time.time() + timeout
     for url in endpoints:
         while time.time() < deadline:
@@ -158,10 +167,15 @@ def ts01_checkin():
     code, data = checkin("double", "Alice Walker", floor_pref=3)
     assigned = data.get("room_no")
     occupied = room_status(assigned) == "occupied"
-    print(f"  expected longest-clean double: {expected}, assigned: {assigned}, "
-          f"status: {room_status(assigned)}")
-    check("TS-01", code == 200 and assigned == expected and occupied,
-          f"assigned room {assigned} (double), status OCCUPIED")
+    print(
+        f"  expected longest-clean double: {expected}, assigned: {assigned}, "
+        f"status: {room_status(assigned)}"
+    )
+    check(
+        "TS-01",
+        code == 200 and assigned == expected and occupied,
+        f"assigned room {assigned} (double), status OCCUPIED",
+    )
     return assigned
 
 
@@ -172,10 +186,15 @@ def ts02_checkout(room_no):
     bill = data.get("bill", {})
     queued = poll(lambda: room_no in get_queue())
     dirty = room_status(room_no) == "dirty"
-    print(f"  bill total: {bill.get('total')}, status: {room_status(room_no)}, "
-          f"in cleaning queue: {queued}")
-    check("TS-02", code == 200 and dirty and queued,
-          f"bill={bill.get('total')}, status DIRTY, room {room_no} queued")
+    print(
+        f"  bill total: {bill.get('total')}, status: {room_status(room_no)}, "
+        f"in cleaning queue: {queued}"
+    )
+    check(
+        "TS-02",
+        code == 200 and dirty and queued,
+        f"bill={bill.get('total')}, status DIRTY, room {room_no} queued",
+    )
 
 
 def ts03_clean(room_no):
@@ -186,8 +205,11 @@ def ts03_clean(room_no):
     became_clean = poll(lambda: room_status(room_no) == "clean", timeout=6.0)
     print(f"  observed CLEANING: {saw_cleaning}, reached CLEAN: {became_clean}")
     reassigned = became_clean and room_status(room_no) == "clean"
-    check("TS-03", code == 200 and became_clean,
-          f"room {room_no} cycled to CLEAN (re-assignable={reassigned})")
+    check(
+        "TS-03",
+        code == 200 and became_clean,
+        f"room {room_no} cycled to CLEAN (re-assignable={reassigned})",
+    )
 
 
 def ts04_order_and_charge():
@@ -204,8 +226,11 @@ def ts04_order_and_charge():
     bill = checkout(room_no)[1]["bill"]
     print(f"  room {room_no}, order {order_id} lifecycle: {statuses}")
     print(f"  service_total billed: {bill['service_total']} (expected 17.0)")
-    check("TS-04", statuses[-1] == "delivered" and bill["service_total"] == 17.0,
-          f"order DELIVERED, {bill['service_total']} charged to room {room_no}")
+    check(
+        "TS-04",
+        statuses[-1] == "delivered" and bill["service_total"] == 17.0,
+        f"order DELIVERED, {bill['service_total']} charged to room {room_no}",
+    )
 
 
 def ts05_maintenance():
@@ -219,8 +244,11 @@ def ts05_maintenance():
     gone = poll(lambda: all(i["issue_id"] != issue_id for i in get_issues()), timeout=3.0)
     tech = assignment["technician_name"] if assignment else None
     print(f"  issue {issue_id} priority {data['issue']['priority']}, assigned to: {tech}")
-    check("TS-05", code == 200 and assigned and rcode == 200 and gone,
-          f"critical {issue_id} assigned to {tech}, then resolved")
+    check(
+        "TS-05",
+        code == 200 and assigned and rcode == 200 and gone,
+        f"critical {issue_id} assigned to {tech}, then resolved",
+    )
 
 
 def ts06_concurrent_checkin():
@@ -249,15 +277,21 @@ def ts06_concurrent_checkin():
 def ts07_no_availability():
     """TS-07: all rooms of a type taken -> 'no room available', no crash."""
     header("TS-07", "Exhaust accessible rooms -> 'no room available', stays up")
-    accessible = [r["room_no"] for r in get_rooms()
-                  if r["room_type"] == "accessible" and r["status"] == "clean"]
+    accessible = [
+        r["room_no"]
+        for r in get_rooms()
+        if r["room_type"] == "accessible" and r["status"] == "clean"
+    ]
     for _ in accessible:  # occupy every remaining clean accessible room
         checkin("accessible", "Filler Guest")
     code, data = checkin("accessible", "Late Guest")
     still_up = request("GET", f"{RECEPTION}/rooms")[0] == 200  # system still responds
     print(f"  overflow check-in -> {code}: {data.get('error')}")
-    check("TS-07", code == 409 and "available" in data.get("error", "") and still_up,
-          "rejected with 'no room available'; system stayed up")
+    check(
+        "TS-07",
+        code == 409 and "available" in data.get("error", "") and still_up,
+        "rejected with 'no room available'; system stayed up",
+    )
 
 
 def ts08_invalid_room():
@@ -266,8 +300,11 @@ def ts08_invalid_room():
     code, data = checkout(99999)
     stable = request("GET", f"{RECEPTION}/rooms")[0] == 200
     print(f"  checkout/99999 -> {code}: {data.get('error')}; system stable: {stable}")
-    check("TS-08", code in (400, 404) and not data.get("ok", True) and stable,
-          "invalid room rejected safely; system remained stable")
+    check(
+        "TS-08",
+        code in (400, 404) and not data.get("ok", True) and stable,
+        "invalid room rejected safely; system remained stable",
+    )
 
 
 def main():
