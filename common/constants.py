@@ -113,6 +113,7 @@ HOUSEKEEPING_SERVICE_PORT = 9002
 ROOMSERVICE_SERVICE_PORT = 9003
 BILLING_SERVICE_PORT = 9004
 DASHBOARD_SERVICE_PORT = 9005
+MAINTENANCE_SERVICE_PORT = 9006
 
 SERVICE_PORTS = {
     "reservation": RESERVATION_SERVICE_PORT,
@@ -120,6 +121,7 @@ SERVICE_PORTS = {
     "roomservice": ROOMSERVICE_SERVICE_PORT,
     "billing": BILLING_SERVICE_PORT,
     "dashboard": DASHBOARD_SERVICE_PORT,
+    "maintenance": MAINTENANCE_SERVICE_PORT,
 }
 
 # ---------------------------------------------------------------------------
@@ -195,6 +197,9 @@ TOPIC_ORDER_CREATED = "order.created"
 TOPIC_ORDER_STATUS_CHANGED = "order.status_changed"
 TOPIC_ORDER_CHARGED = "order.charged"
 TOPIC_ROOM_STATUS_CHANGED = "room.status_changed"
+TOPIC_MAINTENANCE_REPORTED = "maintenance.reported"
+TOPIC_MAINTENANCE_ASSIGNED = "maintenance.assigned"
+TOPIC_MAINTENANCE_RESOLVED = "maintenance.resolved"
 
 # ---------------------------------------------------------------------------
 # Room-assignment preferences
@@ -208,6 +213,7 @@ PROXIMITY_STAIRS = "stairs"
 MIN_NIGHTS = 1  # an early checkout is still billed as at least one night
 GUEST_ID_PREFIX = "G"
 ORDER_ID_PREFIX = "O"
+ISSUE_ID_PREFIX = "M"
 
 # ---------------------------------------------------------------------------
 # Housekeeping

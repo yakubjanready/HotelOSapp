@@ -24,9 +24,16 @@ from common.constants import (
     ROOM_TYPE_SUITE,
 )
 from common.models import Room
+from common.staff import Technician
 
 # Fixed reference instant so seeded "last cleaned" times are reproducible.
 _REFERENCE_TIME = datetime(2026, 5, 1, 12, 0, 0)
+
+# (staff_id, name) for the seed maintenance technicians (all start available).
+_TECHNICIAN_SPECS = (
+    ("T1", "Carol"),
+    ("T2", "Dave"),
+)
 
 # (room_no, room_type, floor, near_elevator, status, cleaned_days_ago)
 _ROOM_SPECS = (
@@ -55,3 +62,8 @@ def build_rooms():
         rooms.append(Room(room_no, room_type, floor, near_elevator=near_elevator,
                           status=status, last_cleaned_at=cleaned_at))
     return rooms
+
+
+def build_technicians():
+    """Return a fresh list of seed :class:`Technician` objects (all available)."""
+    return [Technician(staff_id, name) for staff_id, name in _TECHNICIAN_SPECS]
