@@ -205,3 +205,9 @@ PROXIMITY_STAIRS = "stairs"
 # ---------------------------------------------------------------------------
 MIN_NIGHTS = 1  # an early checkout is still billed as at least one night
 GUEST_ID_PREFIX = "G"
+
+# ---------------------------------------------------------------------------
+# Housekeeping
+# ---------------------------------------------------------------------------
+# Simulated time a cleaning takes between the CLEANING and CLEAN status events.
+CLEAN_DURATION_SECONDS = 1.0
