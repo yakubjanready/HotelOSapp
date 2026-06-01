@@ -233,7 +233,8 @@ class ReceptionService:
             if guest is None:
                 LOGGER.warning("order.charged for room %s with no guest", room_no)
                 return
-            guest.add_charge(payload["amount"], payload.get("desc", "room service order"))
+            description = payload.get("description") or payload.get("desc") or "room service order"
+            guest.add_charge(payload["amount"], description)
         LOGGER.info("Charged %.2f to room %s", payload["amount"], room_no)
 
     def _on_status_changed(self, topic, payload):

@@ -191,6 +191,8 @@ API_TOKEN = "hotelos-dev-secret-token"
 # ---------------------------------------------------------------------------
 TOPIC_GUEST_CHECKED_IN = "guest.checked_in"
 TOPIC_ROOM_VACATED = "room.vacated"
+TOPIC_ORDER_CREATED = "order.created"
+TOPIC_ORDER_STATUS_CHANGED = "order.status_changed"
 TOPIC_ORDER_CHARGED = "order.charged"
 TOPIC_ROOM_STATUS_CHANGED = "room.status_changed"
 
@@ -205,6 +207,7 @@ PROXIMITY_STAIRS = "stairs"
 # ---------------------------------------------------------------------------
 MIN_NIGHTS = 1  # an early checkout is still billed as at least one night
 GUEST_ID_PREFIX = "G"
+ORDER_ID_PREFIX = "O"
 
 # ---------------------------------------------------------------------------
 # Housekeeping
