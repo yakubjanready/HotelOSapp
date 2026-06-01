@@ -143,3 +143,28 @@ ACTION_PUBLISH = "publish"
 MESSAGE_KEY_ACTION = "action"
 MESSAGE_KEY_TOPIC = "topic"
 MESSAGE_KEY_PAYLOAD = "payload"
+
+# ---------------------------------------------------------------------------
+# Maintenance request lifecycle states
+# ---------------------------------------------------------------------------
+REQUEST_OPEN = "open"
+REQUEST_IN_PROGRESS = "in_progress"
+REQUEST_RESOLVED = "resolved"
+
+REQUEST_STATES = (
+    REQUEST_OPEN,
+    REQUEST_IN_PROGRESS,
+    REQUEST_RESOLVED,
+)
+
+# ---------------------------------------------------------------------------
+# Staff roles
+# ---------------------------------------------------------------------------
+ROLE_RECEPTIONIST = "receptionist"
+ROLE_CLEANER = "cleaner"
+ROLE_TECHNICIAN = "technician"
+
+# ---------------------------------------------------------------------------
+# Billing defaults
+# ---------------------------------------------------------------------------
+DEFAULT_DISCOUNT_RATE = 0.0  # fraction in [0.0, 1.0]; 0.0 means no discount
