@@ -168,3 +168,20 @@ ROLE_TECHNICIAN = "technician"
 # Billing defaults
 # ---------------------------------------------------------------------------
 DEFAULT_DISCOUNT_RATE = 0.0  # fraction in [0.0, 1.0]; 0.0 means no discount
+
+# ---------------------------------------------------------------------------
+# Validation rules
+# ---------------------------------------------------------------------------
+ROOM_NO_MIN = 100
+ROOM_NO_MAX = 9999
+GUEST_NAME_MAX_LENGTH = 100
+# Allowed guest-name characters: a leading letter, then letters, spaces, dots,
+# apostrophes, and hyphens (covers names like "O'Neil" or "Anne-Marie").
+GUEST_NAME_PATTERN = r"^[A-Za-z][A-Za-z .'\-]*$"
+
+# ---------------------------------------------------------------------------
+# Security
+# ---------------------------------------------------------------------------
+# NOTE: this is a development default. In production the token must come from a
+# secret store / environment variable, never be committed in source control.
+API_TOKEN = "hotelos-dev-secret-token"
