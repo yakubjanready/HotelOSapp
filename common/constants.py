@@ -126,3 +126,20 @@ SERVICE_PORTS = {
 # Networking defaults
 # ---------------------------------------------------------------------------
 BROKER_HOST = "127.0.0.1"
+
+# ---------------------------------------------------------------------------
+# Broker protocol and networking internals (JSON-line protocol)
+# ---------------------------------------------------------------------------
+ENCODING = "utf-8"
+SOCKET_BACKLOG = 50
+RECONNECT_DELAY_SECONDS = 2.0
+LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+
+# Client -> broker action verbs
+ACTION_SUBSCRIBE = "subscribe"
+ACTION_PUBLISH = "publish"
+
+# Message envelope keys (used both on the wire and when delivering messages)
+MESSAGE_KEY_ACTION = "action"
+MESSAGE_KEY_TOPIC = "topic"
+MESSAGE_KEY_PAYLOAD = "payload"
