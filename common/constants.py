@@ -1,0 +1,128 @@
+"""Project-wide named constants for HotelOS.
+
+This module is the single source of truth for every magic value used across the
+broker, services, and dashboard. No other module should hard-code these values;
+import them from here instead so the whole system stays consistent.
+"""
+
+# ---------------------------------------------------------------------------
+# Room states (housekeeping lifecycle)
+# ---------------------------------------------------------------------------
+ROOM_CLEAN = "clean"
+ROOM_DIRTY = "dirty"
+ROOM_CLEANING = "cleaning"
+ROOM_MAINTENANCE = "maintenance"
+ROOM_OCCUPIED = "occupied"
+
+ROOM_STATES = (
+    ROOM_CLEAN,
+    ROOM_DIRTY,
+    ROOM_CLEANING,
+    ROOM_MAINTENANCE,
+    ROOM_OCCUPIED,
+)
+
+# ---------------------------------------------------------------------------
+# Room types
+# ---------------------------------------------------------------------------
+ROOM_TYPE_SINGLE = "single"
+ROOM_TYPE_DOUBLE = "double"
+ROOM_TYPE_SUITE = "suite"
+ROOM_TYPE_ACCESSIBLE = "accessible"
+
+ROOM_TYPES = (
+    ROOM_TYPE_SINGLE,
+    ROOM_TYPE_DOUBLE,
+    ROOM_TYPE_SUITE,
+    ROOM_TYPE_ACCESSIBLE,
+)
+
+# ---------------------------------------------------------------------------
+# Urgency levels mapped to a numeric priority (lower number = higher priority)
+# ---------------------------------------------------------------------------
+URGENCY_CRITICAL = "critical"
+URGENCY_HIGH = "high"
+URGENCY_NORMAL = "normal"
+URGENCY_LOW = "low"
+
+URGENCY_PRIORITY = {
+    URGENCY_CRITICAL: 1,
+    URGENCY_HIGH: 2,
+    URGENCY_NORMAL: 3,
+    URGENCY_LOW: 4,
+}
+
+# ---------------------------------------------------------------------------
+# Order states (room-service / kitchen lifecycle)
+# ---------------------------------------------------------------------------
+ORDER_RECEIVED = "received"
+ORDER_PREPARING = "preparing"
+ORDER_DELIVERING = "delivering"
+ORDER_DELIVERED = "delivered"
+
+ORDER_STATES = (
+    ORDER_RECEIVED,
+    ORDER_PREPARING,
+    ORDER_DELIVERING,
+    ORDER_DELIVERED,
+)
+
+# ---------------------------------------------------------------------------
+# Prices (currency: USD). Room prices are per night.
+# ---------------------------------------------------------------------------
+ROOM_PRICES = {
+    ROOM_TYPE_SINGLE: 80.0,
+    ROOM_TYPE_DOUBLE: 120.0,
+    ROOM_TYPE_SUITE: 250.0,
+    ROOM_TYPE_ACCESSIBLE: 110.0,
+}
+
+# Menu item -> price. Keys double as the canonical menu item identifiers.
+MENU_PRICES = {
+    "breakfast": 15.0,
+    "lunch": 22.0,
+    "dinner": 30.0,
+    "coffee": 4.0,
+    "sandwich": 9.0,
+    "salad": 11.0,
+    "dessert": 8.0,
+}
+
+# ---------------------------------------------------------------------------
+# Service charges (extra fees added to the guest bill)
+# ---------------------------------------------------------------------------
+MINIBAR_CHARGE = 12.0
+LATE_CHECKOUT_CHARGE = 25.0
+LAUNDRY_CHARGE = 18.0
+SPA_CHARGE = 60.0
+
+SERVICE_CHARGES = {
+    "minibar": MINIBAR_CHARGE,
+    "late_checkout": LATE_CHECKOUT_CHARGE,
+    "laundry": LAUNDRY_CHARGE,
+    "spa": SPA_CHARGE,
+}
+
+# ---------------------------------------------------------------------------
+# Network ports: the custom broker and each of the five services
+# ---------------------------------------------------------------------------
+BROKER_PORT = 9000
+
+RESERVATION_SERVICE_PORT = 9001
+HOUSEKEEPING_SERVICE_PORT = 9002
+ROOMSERVICE_SERVICE_PORT = 9003
+BILLING_SERVICE_PORT = 9004
+DASHBOARD_SERVICE_PORT = 9005
+
+SERVICE_PORTS = {
+    "reservation": RESERVATION_SERVICE_PORT,
+    "housekeeping": HOUSEKEEPING_SERVICE_PORT,
+    "roomservice": ROOMSERVICE_SERVICE_PORT,
+    "billing": BILLING_SERVICE_PORT,
+    "dashboard": DASHBOARD_SERVICE_PORT,
+}
+
+# ---------------------------------------------------------------------------
+# Networking defaults
+# ---------------------------------------------------------------------------
+BROKER_HOST = "127.0.0.1"
