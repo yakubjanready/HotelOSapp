@@ -11,6 +11,7 @@ import LangSwitcher from "@/components/LangSwitcher";
 import CheckinForm from "@/components/CheckinForm";
 import OrderForm from "@/components/OrderForm";
 import ReportForm from "@/components/ReportForm";
+import FolioModal from "@/components/FolioModal";
 
 type Room = {
   room_no: number;
@@ -55,6 +56,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const [state, setState] = useState<State | null>(null);
   const [online, setOnline] = useState(false);
+  const [folioRoom, setFolioRoom] = useState<number | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -178,6 +180,11 @@ export default function DashboardPage() {
                         {t("act_clean")}
                       </button>
                     )}
+                    {r.status === "occupied" && can("billing:view") && (
+                      <button className={ACTION_BTN} onClick={() => setFolioRoom(r.room_no)}>
+                        {t("folio")}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -253,6 +260,10 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+
+      {folioRoom !== null && (
+        <FolioModal roomNo={folioRoom} onClose={() => setFolioRoom(null)} />
+      )}
     </main>
   );
 }

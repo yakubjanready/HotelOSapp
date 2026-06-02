@@ -34,6 +34,7 @@ ROUTES = {
     "housekeeping": ("http://housekeeping:9002", True),
     "roomservice": ("http://room-service:9003", True),
     "maintenance": ("http://maintenance:9006", True),
+    "billing": ("http://billing:9004", True),
 }
 
 # Gateway paths reachable without a token.

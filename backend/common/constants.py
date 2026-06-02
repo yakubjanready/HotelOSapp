@@ -211,6 +211,13 @@ TOPIC_ROOM_STATUS_CHANGED = "room.status_changed"
 TOPIC_MAINTENANCE_REPORTED = "maintenance.reported"
 TOPIC_MAINTENANCE_ASSIGNED = "maintenance.assigned"
 TOPIC_MAINTENANCE_RESOLVED = "maintenance.resolved"
+TOPIC_PAYMENT_RECORDED = "payment.recorded"
+
+# ---------------------------------------------------------------------------
+# Billing
+# ---------------------------------------------------------------------------
+TAX_RATE = 0.10  # 10% tax applied to the (discounted) folio subtotal
+CURRENCY = "usd"
 
 # ---------------------------------------------------------------------------
 # Room-assignment preferences

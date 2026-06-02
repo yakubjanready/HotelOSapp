@@ -48,6 +48,16 @@ const DICT: Record<string, Record<Lang, string>> = {
   lbl_guest: { en: "Guest name", uz: "Mehmon ismi", ru: "Имя гостя" },
   lbl_type: { en: "Room type", uz: "Xona turi", ru: "Тип номера" },
   lbl_items: { en: "Items", uz: "Taomlar", ru: "Позиции" },
+  folio: { en: "Folio", uz: "Hisob", ru: "Счёт" },
+  pay: { en: "Pay balance", uz: "Qoldiqni to'lash", ru: "Оплатить" },
+  close: { en: "Close", uz: "Yopish", ru: "Закрыть" },
+  paid_ok: { en: "Payment recorded", uz: "To'lov qayd etildi", ru: "Платёж записан" },
+  f_room: { en: "Room charge", uz: "Xona to'lovi", ru: "Проживание" },
+  f_services: { en: "Services", uz: "Xizmatlar", ru: "Услуги" },
+  f_tax: { en: "Tax", uz: "Soliq", ru: "Налог" },
+  f_total: { en: "Total", uz: "Jami", ru: "Итого" },
+  f_paid: { en: "Paid", uz: "To'langan", ru: "Оплачено" },
+  f_balance: { en: "Balance", uz: "Qoldiq", ru: "Остаток" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };

@@ -136,6 +136,8 @@ services:
         condition: service_started
       maintenance:
         condition: service_started
+      billing:
+        condition: service_started
     volumes:
       - ./infra/keys:/app/infra/keys:ro
     healthcheck:
@@ -169,6 +171,12 @@ services:
     command: python -m services.maintenance
     ports:
       - "9006:9006"
+
+  billing:
+    <<: *app-db
+    command: python -m services.billing
+    ports:
+      - "9004:9004"
 
   dashboard:
     <<: *app-db
