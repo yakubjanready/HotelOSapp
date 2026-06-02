@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 
 from common.errors import (
     AuthError,
+    ForbiddenError,
     HotelOSError,
     NotFoundError,
     RoomNotAvailableError,
@@ -35,6 +36,7 @@ LOGGER = get_logger(__name__)
 ERROR_STATUS = {
     ValidationError: status.HTTP_400_BAD_REQUEST,
     AuthError: status.HTTP_401_UNAUTHORIZED,
+    ForbiddenError: status.HTTP_403_FORBIDDEN,
     NotFoundError: status.HTTP_404_NOT_FOUND,
     RoomNotAvailableError: status.HTTP_409_CONFLICT,
 }

@@ -69,6 +69,27 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # ---- auth (JWT/RBAC; owns users/roles/permissions) ---------------------
+  auth:
+    <<: *app
+    command: sh -c "alembic upgrade head && python -m auth.seed && python -m auth.main"
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      # Shared JWT keypair (generated on first run); the gateway mounts it ro.
+      - ./infra/keys:/app/infra/keys
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=2).status==200 else 1)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   # ---- domain services ---------------------------------------------------
   reception:
     <<: *app

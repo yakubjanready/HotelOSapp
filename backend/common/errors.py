@@ -47,7 +47,11 @@ class RoomNotAvailableError(HotelOSError):
 
 
 class AuthError(HotelOSError):
-    """Raised when authentication or authorization fails."""
+    """Raised when authentication fails (missing/invalid/expired credentials)."""
+
+
+class ForbiddenError(HotelOSError):
+    """Raised when an authenticated user lacks the required permission."""
 
 
 class NotFoundError(HotelOSError):
