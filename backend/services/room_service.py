@@ -37,8 +37,8 @@ from common.errors import NotFoundError, ValidationError
 from common.logging_config import get_logger
 from common.models import Order
 from common.rest import install_exception_handlers
-from common.seed_data import build_rooms
 from common.validation import validate_order_items, validate_room_no
+from domain.reference import room_numbers
 
 LOGGER = get_logger(__name__)
 
@@ -60,8 +60,6 @@ class RoomService:
         self._order_seq = 0
         self._lock = threading.Lock()
         self._broker = broker or BrokerClient()
-        # Known room numbers (the building's rooms) used to validate input.
-        self._known_rooms = {room.room_no for room in build_rooms()}
 
     def start(self):
         """Connect to the broker (this service only publishes events)."""
@@ -70,7 +68,7 @@ class RoomService:
 
     def create_order(self, room_no, items):
         """Validate, create a RECEIVED order, queue it, and publish it."""
-        room_no = validate_room_no(room_no, self._known_rooms)
+        room_no = validate_room_no(room_no, room_numbers())
         items = validate_order_items(items)  # every item must exist on the menu
         with self._lock:
             self._order_seq += 1

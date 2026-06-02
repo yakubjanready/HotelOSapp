@@ -6,14 +6,9 @@ a per-request :class:`AsyncSession`.
 """
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
 
+from common.base import Base  # noqa: F401  (re-exported for callers that import it here)
 from common.config import get_settings
-
-
-class Base(DeclarativeBase):
-    """Declarative base shared by every ORM model in the system."""
-
 
 _settings = get_settings()
 

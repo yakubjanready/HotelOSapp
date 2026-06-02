@@ -32,8 +32,8 @@ from common.constants import (
 from common.errors import ValidationError
 from common.logging_config import get_logger
 from common.rest import install_exception_handlers
-from common.seed_data import build_rooms
 from common.validation import validate_room_no
+from domain.reference import room_numbers
 
 LOGGER = get_logger(__name__)
 
@@ -46,8 +46,6 @@ class HousekeepingService:
         self._queue = deque()
         self._lock = threading.Lock()
         self._broker = broker or BrokerClient()
-        # Known room numbers (the building's rooms) used to validate input.
-        self._known_rooms = {room.room_no for room in build_rooms()}
 
     def start(self):
         """Connect to the broker and subscribe to vacated-room events."""
@@ -82,7 +80,7 @@ class HousekeepingService:
 
     def _validate_queued(self, room_no):
         """Reject invalid or not-queued room numbers; remove from the queue."""
-        room_no = validate_room_no(room_no, self._known_rooms)  # ValidationError if bad
+        room_no = validate_room_no(room_no, room_numbers())  # ValidationError if bad
         with self._lock:
             if room_no not in self._queue:
                 raise ValidationError(f"Room {room_no} is not in the cleaning queue.")

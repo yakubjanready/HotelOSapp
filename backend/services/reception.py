@@ -1,53 +1,62 @@
-"""Reception (front-desk) service for HotelOS.
+"""Reception (front-desk) service for HotelOS — PostgreSQL backed.
 
-This service owns the room inventory and the guest records. It exposes REST
-endpoints for check-in/check-out and talks to the rest of the system **only**
-through the broker (:mod:`common.broker_client`).
+Owns ``room_types``, ``rooms``, ``guests``, ``reservations`` and ``charges``.
+Exposes REST endpoints for check-in/check-out and talks to the rest of the
+system **only** through the broker (:mod:`common.broker_client`).
 
 Two core algorithms live here:
 
 * :meth:`ReceptionService.assign_room` — strict, ordered room selection.
 * :meth:`ReceptionService.calculate_bill` — check-out billing with edge cases.
 
-A single :class:`threading.Lock` guards the inventory and guest map so two
-concurrent check-ins can never grab the same room (TS-06). Run it with::
+Concurrency (TS-06) is handled by the database: candidate rooms are locked with
+``SELECT … FOR UPDATE`` inside the transaction, so two concurrent check-ins can
+never grab the same room. Run it with::
 
-    python -m services.reception     # the broker must already be running
+    python -m services.reception     # broker + postgres must be running
 """
 
-import threading
-from datetime import datetime
+import datetime as dt
 from typing import List, Optional
 
 import uvicorn
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from common.broker_client import BrokerClient
 from common.constants import (
     BIND_HOST,
-    GUEST_ID_PREFIX,
     MIN_NIGHTS,
     PROXIMITY_ELEVATOR,
     PROXIMITY_STAIRS,
     RESERVATION_SERVICE_PORT,
     ROOM_CLEAN,
-    ROOM_PRICES,
-    ROOM_TYPES,
+    ROOM_DIRTY,
+    ROOM_OCCUPIED,
     SERVICE_CHARGES,
     TOPIC_GUEST_CHECKED_IN,
     TOPIC_ORDER_CHARGED,
     TOPIC_ROOM_STATUS_CHANGED,
     TOPIC_ROOM_VACATED,
 )
+from common.db_sync import SessionLocal
 from common.errors import NotFoundError, RoomNotAvailableError, ValidationError
 from common.logging_config import get_logger
-from common.models import Guest
 from common.rest import install_exception_handlers
-from common.seed_data import build_rooms
-from common.validation import validate_guest_name, validate_room_no, validate_room_type
+from common.validation import validate_guest_name, validate_room_no
+from domain.models import Charge, Guest, Reservation, Room, RoomType
 
 LOGGER = get_logger(__name__)
+
+# A tz-aware minimum so rooms never cleaned sort as the longest-clean.
+_MIN_DT = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+_IN_HOUSE = "in_house"
+_CHECKED_OUT = "checked_out"
+
+
+def _now():
+    return dt.datetime.now(dt.timezone.utc)
 
 
 class CheckinRequest(BaseModel):
@@ -66,20 +75,9 @@ class CheckoutRequest(BaseModel):
 
 
 class ReceptionService:
-    """Owns the inventory + guests and implements assignment/billing."""
+    """Implements room assignment and billing on top of PostgreSQL."""
 
     def __init__(self, broker=None):
-        self._inventory = build_rooms()
-        self._inventory_by_no = {room.room_no: room for room in self._inventory}
-        self._guests = {}  # room_no -> Guest
-        self._guest_seq = 0
-        # Single lock guarding ALL inventory + guest mutations. FastAPI serves
-        # requests on a thread pool and the broker delivers room.status_changed
-        # events on its own listener thread, so assignment, billing, and event
-        # handlers can run concurrently on the same room. Holding this lock makes
-        # each state change atomic and guarantees two check-ins can never grab
-        # the same room (race-condition fix, TS-06; see README "Debugging notes").
-        self._lock = threading.Lock()
         self._broker = broker or BrokerClient()
 
     def start(self):
@@ -94,34 +92,64 @@ class ReceptionService:
     def assign_room(self, request):
         """Assign the best CLEAN room matching ``request`` and publish check-in.
 
-        Criteria are applied strictly in order (sequential filter + sort). The
-        whole selection runs under the lock so concurrent check-ins are safe.
+        The candidate rooms are locked ``FOR UPDATE`` for the duration of the
+        transaction; a concurrent check-in blocks on the same rows and re-reads
+        after commit, so it can never select an already-taken room (TS-06).
         """
         guest_name = validate_guest_name(request.guest_name)
-        room_type = validate_room_type(request.room_type)
-        with self._lock:
-            candidates = self._candidates_for(room_type)  # steps 1-2
+        with SessionLocal() as session:
+            room_type = self._validate_room_type(session, request.room_type)
+            candidates = session.scalars(
+                select(Room)
+                .where(Room.room_type_code == room_type, Room.status == ROOM_CLEAN)
+                .with_for_update()
+            ).all()
             if not candidates:
-                raise RoomNotAvailableError(self._no_room_message(room_type))  # step 3
-            ranked = self._rank_candidates(candidates, request)  # steps 4-6
-            room = ranked[0]  # step 7: take the best candidate
-            guest = self._register_guest(guest_name, room)
-            room.mark_occupied(guest.guest_id)  # update inventory state
-        self._publish_checked_in(guest, room)
-        LOGGER.info("Checked in %s into room %s", guest.guest_id, room.room_no)
-        return room
+                raise RoomNotAvailableError(self._no_room_message(session, room_type))
+            room = self._rank_candidates(candidates, request)[0]
+            view, event = self._check_in(session, room, room_type, guest_name)
+            session.commit()
+        self._broker.publish(TOPIC_GUEST_CHECKED_IN, event)
+        LOGGER.info("Checked in %s into room %s", view["guest_id"], view["room_no"])
+        return view
 
-    def _candidates_for(self, room_type):
-        """Steps 1-2: keep rooms of the requested type that are currently CLEAN."""
-        by_type = [room for room in self._inventory if room.room_type == room_type]  # step 1
-        return [room for room in by_type if room.status == ROOM_CLEAN]  # step 2
+    def _check_in(self, session, room, room_type, guest_name):
+        """Create the guest + reservation, occupy the room; return (view, event)."""
+        price = session.scalar(select(RoomType.base_price).where(RoomType.code == room_type))
+        guest = Guest(full_name=guest_name)
+        session.add(guest)
+        session.flush()
+        reservation = Reservation(
+            guest_id=guest.id, room_no=room.room_no, nightly_rate=price, status=_IN_HOUSE
+        )
+        session.add(reservation)
+        session.flush()
+        room.status = ROOM_OCCUPIED
+        view = {
+            "room_no": room.room_no,
+            "room_type": room_type,
+            "floor": room.floor,
+            "guest_id": str(guest.id),
+        }
+        event = {
+            "guest_id": str(guest.id),
+            "room_no": room.room_no,
+            "full_name": guest_name,
+            "room_type": room_type,
+            "check_in_date": reservation.check_in.isoformat(),
+        }
+        return view, event
+
+    def _validate_room_type(self, session, value):
+        """Return ``value`` if it is a known room type, else raise."""
+        codes = set(session.scalars(select(RoomType.code)).all())
+        if value not in codes:
+            raise ValidationError(f"Unknown room type: {value!r}")
+        return value
 
     def _rank_candidates(self, candidates, request):
-        """Steps 4-6: longest-clean first, restricted to the preferred floor when
-        possible, with elevator/stairs proximity as the final tie-breaker."""
-        # Step 5: secondary filter on floor preference (keep all if none match).
+        """Steps 4-6: longest-clean first, preferred floor if possible, proximity tie-break."""
         pool = self._apply_floor_pref(candidates, request.floor_pref)
-        # Steps 4 & 6: primary sort = longest since cleaned; tie-break = proximity.
         return sorted(pool, key=lambda room: self._rank_key(room, request.proximity_pref))
 
     def _apply_floor_pref(self, rooms, floor_pref):
@@ -133,8 +161,7 @@ class ReceptionService:
 
     def _rank_key(self, room, proximity_pref):
         """Sort key: (oldest last_cleaned first, then proximity rank)."""
-        # A never-recorded clean time counts as the longest clean (datetime.min).
-        return (room.last_cleaned_at or datetime.min, self._proximity_rank(room, proximity_pref))
+        return (room.last_cleaned_at or _MIN_DT, self._proximity_rank(room, proximity_pref))
 
     def _proximity_rank(self, room, proximity_pref):
         """Step 6 tie-breaker: 0 for the preferred proximity, 1 otherwise."""
@@ -142,26 +169,16 @@ class ReceptionService:
             return 0 if room.near_elevator else 1
         if proximity_pref == PROXIMITY_STAIRS:
             return 0 if not room.near_elevator else 1
-        return 0  # no preference -> proximity does not affect ordering
+        return 0
 
-    def _register_guest(self, guest_name, room):
-        """Create and store a Guest for a freshly assigned room (holds the lock)."""
-        self._guest_seq += 1
-        guest = Guest(
-            guest_id=f"{GUEST_ID_PREFIX}{self._guest_seq}",
-            full_name=guest_name,
-            room_no=room.room_no,
-            check_in_date=datetime.now(),
-            nightly_rate=ROOM_PRICES[room.room_type],
-        )
-        self._guests[room.room_no] = guest
-        return guest
-
-    def _no_room_message(self, room_type):
+    def _no_room_message(self, session, room_type):
         """Build a safe RoomNotAvailableError message suggesting alternatives."""
-        alternatives = [
-            other for other in ROOM_TYPES if other != room_type and self._has_clean(other)
-        ]
+        clean_types = set(
+            session.scalars(
+                select(Room.room_type_code).where(Room.status == ROOM_CLEAN).distinct()
+            ).all()
+        )
+        alternatives = sorted(clean_types - {room_type})
         if alternatives:
             return (
                 f"No clean '{room_type}' room available. "
@@ -169,54 +186,54 @@ class ReceptionService:
             )
         return f"No clean '{room_type}' room available; added to the waiting list."
 
-    def _has_clean(self, room_type):
-        """Return True if at least one CLEAN room of ``room_type`` exists."""
-        return any(
-            room.room_type == room_type and room.status == ROOM_CLEAN for room in self._inventory
-        )
-
     # -- B) billing ---------------------------------------------------------
 
     def calculate_bill(self, room_no, extras=None):
         """Compute the check-out bill for the guest in ``room_no`` and vacate it."""
-        room_no = validate_room_no(room_no, self._inventory_by_no)
-        with self._lock:
-            guest = self._guests.get(room_no)
-            if guest is None:
+        with SessionLocal() as session:
+            room_no = validate_room_no(room_no, set(session.scalars(select(Room.room_no)).all()))
+            reservation = session.scalar(
+                select(Reservation)
+                .where(Reservation.room_no == room_no, Reservation.status == _IN_HOUSE)
+                .with_for_update()
+            )
+            if reservation is None:
                 raise NotFoundError(f"No checked-in guest in room {room_no}.")
-            bill = self._compute_bill(guest, extras or [])
-            room = self._inventory_by_no[room_no]
-            room.mark_dirty()  # checkout: the room now needs cleaning
-            del self._guests[room_no]
-        self._publish_vacated(room, guest, bill)
+            charges = session.scalars(
+                select(Charge).where(Charge.reservation_id == reservation.id)
+            ).all()
+            bill = self._compute_bill(reservation, charges, extras or [])
+            reservation.status = _CHECKED_OUT
+            reservation.check_out = _now()
+            session.get(Room, room_no).status = ROOM_DIRTY  # now needs cleaning
+            guest_id = str(reservation.guest_id)
+            session.commit()
+        self._broker.publish(
+            TOPIC_ROOM_VACATED, {"room_no": room_no, "guest_id": guest_id, "total": bill["total"]}
+        )
         LOGGER.info("Checked out room %s, total %.2f", room_no, bill["total"])
         return bill
 
-    def _compute_bill(self, guest, extras):
+    def _compute_bill(self, reservation, charges, extras):
         """Apply the billing algorithm and return a breakdown dict."""
-        nights = self._nights_stayed(guest)  # early checkout still bills >= 1 night
-        room_charge = guest.nightly_rate * nights
-        service_total = sum(charge["amount"] for charge in guest.service_charges)
-        extras_total = self._extras_total(extras)  # minibar, late checkout, ...
+        nights = max((_now() - reservation.check_in).days, MIN_NIGHTS)  # early checkout -> 1
+        room_charge = float(reservation.nightly_rate) * nights
+        service_total = sum(float(charge.amount) for charge in charges)
+        extras_total = self._extras_total(extras)
         subtotal = room_charge + service_total + extras_total
-        total = subtotal * (1.0 - guest.discount_rate)  # apply discount
-        total = max(total, 0.0)  # never bill a negative amount
+        discount = float(reservation.discount_rate)
+        total = max(subtotal * (1.0 - discount), 0.0)  # never bill a negative amount
         return {
-            "guest_id": guest.guest_id,
-            "room_no": guest.room_no,
+            "guest_id": str(reservation.guest_id),
+            "room_no": reservation.room_no,
             "nights": nights,
             "room_charge": room_charge,
             "service_total": service_total,
             "extras_total": extras_total,
             "subtotal": subtotal,
-            "discount_rate": guest.discount_rate,
+            "discount_rate": discount,
             "total": total,
         }
-
-    def _nights_stayed(self, guest):
-        """Return nights stayed, clamped to MIN_NIGHTS for early checkouts."""
-        nights = (datetime.now() - guest.check_in_date).days
-        return max(nights, MIN_NIGHTS)
 
     def _extras_total(self, extras):
         """Sum known extra service charges, rejecting unknown ones."""
@@ -230,18 +247,27 @@ class ReceptionService:
     # -- C) event handlers --------------------------------------------------
 
     def _on_order_charged(self, topic, payload):
-        """Add an incoming room-service order charge to the matching guest."""
+        """Post an incoming room-service charge to the room's active reservation."""
         if not isinstance(payload, dict) or "room_no" not in payload or "amount" not in payload:
             LOGGER.warning("Malformed order.charged payload: %r", payload)
             return
         room_no = payload["room_no"]
-        with self._lock:
-            guest = self._guests.get(room_no)
-            if guest is None:
-                LOGGER.warning("order.charged for room %s with no guest", room_no)
+        with SessionLocal() as session:
+            reservation = session.scalar(
+                select(Reservation).where(
+                    Reservation.room_no == room_no, Reservation.status == _IN_HOUSE
+                )
+            )
+            if reservation is None:
+                LOGGER.warning("order.charged for room %s with no active reservation", room_no)
                 return
             description = payload.get("description") or payload.get("desc") or "room service order"
-            guest.add_charge(payload["amount"], description)
+            session.add(
+                Charge(
+                    reservation_id=reservation.id, amount=payload["amount"], description=description
+                )
+            )
+            session.commit()
         LOGGER.info("Charged %.2f to room %s", payload["amount"], room_no)
 
     def _on_status_changed(self, topic, payload):
@@ -250,61 +276,54 @@ class ReceptionService:
             LOGGER.warning("Malformed room.status_changed payload: %r", payload)
             return
         room_no = payload["room_no"]
-        with self._lock:
-            room = self._inventory_by_no.get(room_no)
+        with SessionLocal() as session:
+            room = session.get(Room, room_no)
             if room is None:
                 LOGGER.warning("status_changed for unknown room %s", room_no)
                 return
-            self._apply_status(room, payload["status"], payload.get("timestamp"))
+            room.status = payload["status"]
+            self._apply_timestamp(room, payload.get("timestamp"))
+            session.commit()
         LOGGER.info("Room %s status synced to %s", room_no, payload["status"])
 
-    def _apply_status(self, room, new_status, timestamp_iso):
-        """Update a room's status and optional last_cleaned_at (ISO string)."""
-        room.status = new_status  # validated by the Room setter
-        if timestamp_iso:
-            try:
-                room.last_cleaned_at = datetime.fromisoformat(timestamp_iso)
-            except (TypeError, ValueError) as error:
-                LOGGER.warning("Bad timestamp %r: %s", timestamp_iso, error)
+    def _apply_timestamp(self, room, timestamp_iso):
+        """Set last_cleaned_at from an ISO string (assume UTC if naive)."""
+        if not timestamp_iso:
+            return
+        try:
+            parsed = dt.datetime.fromisoformat(timestamp_iso)
+        except (TypeError, ValueError) as error:
+            LOGGER.warning("Bad timestamp %r: %s", timestamp_iso, error)
+            return
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        room.last_cleaned_at = parsed
 
-    # -- publishing & views -------------------------------------------------
-
-    def _publish_checked_in(self, guest, room):
-        """Announce a completed check-in on the broker."""
-        self._broker.publish(
-            TOPIC_GUEST_CHECKED_IN,
-            {
-                "guest_id": guest.guest_id,
-                "room_no": room.room_no,
-                "full_name": guest.full_name,
-                "room_type": room.room_type,
-                "check_in_date": guest.check_in_date.isoformat(),
-            },
-        )
-
-    def _publish_vacated(self, room, guest, bill):
-        """Announce a checkout (room now free) on the broker."""
-        self._broker.publish(
-            TOPIC_ROOM_VACATED,
-            {"room_no": room.room_no, "guest_id": guest.guest_id, "total": bill["total"]},
-        )
+    # -- views --------------------------------------------------------------
 
     def rooms_snapshot(self):
         """Return a JSON-serializable snapshot of the current inventory."""
-        with self._lock:
-            return [self._room_view(room) for room in self._inventory]
+        with SessionLocal() as session:
+            rooms = session.scalars(select(Room).order_by(Room.room_no)).all()
+            occupants = {
+                r.room_no: str(r.guest_id)
+                for r in session.scalars(
+                    select(Reservation).where(Reservation.status == _IN_HOUSE)
+                ).all()
+            }
+            return [self._room_view(room, occupants.get(room.room_no)) for room in rooms]
 
-    def _room_view(self, room):
+    def _room_view(self, room, guest_id):
         """Return one room as a plain dict for REST responses."""
         cleaned = room.last_cleaned_at.isoformat() if room.last_cleaned_at else None
         return {
             "room_no": room.room_no,
-            "room_type": room.room_type,
+            "room_type": room.room_type_code,
             "floor": room.floor,
             "near_elevator": room.near_elevator,
             "status": room.status,
             "last_cleaned_at": cleaned,
-            "guest_id": room.current_guest_id,
+            "guest_id": guest_id,
         }
 
 
@@ -325,7 +344,7 @@ def _startup():
 @app.post("/checkin")
 def checkin(request: CheckinRequest):
     """Validate the request, assign a room, and return the assignment."""
-    return {"ok": True, **_assignment_view(service.assign_room(request))}
+    return {"ok": True, **service.assign_room(request)}
 
 
 @app.post("/checkout/{room_no}")
@@ -339,16 +358,6 @@ def checkout(room_no: int, request: Optional[CheckoutRequest] = None):
 def rooms():
     """Return the current inventory snapshot."""
     return {"ok": True, "rooms": service.rooms_snapshot()}
-
-
-def _assignment_view(room):
-    """Shape an assigned Room into the check-in REST response."""
-    return {
-        "room_no": room.room_no,
-        "room_type": room.room_type,
-        "floor": room.floor,
-        "guest_id": room.current_guest_id,
-    }
 
 
 def main():

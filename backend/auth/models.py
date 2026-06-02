@@ -11,7 +11,7 @@ import uuid
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Table, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from common.db import Base
+from common.base import Base
 
 
 def _utcnow():

@@ -163,7 +163,10 @@ def ts01_checkin():
     """TS-01: check-in (floor 3 pref, double) -> longest-clean double, OCCUPIED."""
     header("TS-01", "Check-in (floor-3 pref, double) -> longest-clean double")
     doubles = [r for r in get_rooms() if r["room_type"] == "double" and r["status"] == "clean"]
-    expected = min(doubles, key=lambda r: r["last_cleaned_at"])["room_no"]
+    # Mirror reception's floor preference: prefer floor 3, fall back to all doubles.
+    floor3 = [r for r in doubles if r["floor"] == 3]
+    pool = floor3 if floor3 else doubles
+    expected = min(pool, key=lambda r: r["last_cleaned_at"])["room_no"]
     code, data = checkin("double", "Alice Walker", floor_pref=3)
     assigned = data.get("room_no")
     occupied = room_status(assigned) == "occupied"

@@ -55,26 +55,12 @@ from common.constants import (
 from common.errors import AuthError
 from common.logging_config import get_logger
 from common.rest import install_exception_handlers
-from common.seed_data import build_rooms
 from common.security import require_token
+from domain.reference import room_views
 
 LOGGER = get_logger(__name__)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-
-
-def _seed_room_view(room):
-    """Build a JSON-safe view dict for a seed room (initial dashboard state)."""
-    cleaned = room.last_cleaned_at.isoformat() if room.last_cleaned_at else None
-    return {
-        "room_no": room.room_no,
-        "room_type": room.room_type,
-        "floor": room.floor,
-        "near_elevator": room.near_elevator,
-        "status": room.status,
-        "last_cleaned_at": cleaned,
-        "guest_id": room.current_guest_id,
-    }
 
 
 class DashboardState:
@@ -86,10 +72,11 @@ class DashboardState:
 
     def __init__(self):
         self._lock = threading.Lock()
-        self._rooms = {room.room_no: _seed_room_view(room) for room in build_rooms()}
+        self._rooms = {}  # room_no -> room view
         self._orders = {}  # order_id -> order view
         self._issues = {}  # issue_id -> issue view
         self._guests = {}  # room_no -> guest record (internal; holds full_name)
+        self._load_initial_rooms()
         self._handlers = {
             TOPIC_GUEST_CHECKED_IN: self._on_checked_in,
             TOPIC_ROOM_VACATED: self._on_vacated,
@@ -100,6 +87,20 @@ class DashboardState:
             TOPIC_MAINTENANCE_ASSIGNED: self._on_issue_assigned,
             TOPIC_MAINTENANCE_RESOLVED: self._on_issue_resolved,
         }
+
+    def _load_initial_rooms(self):
+        """Seed rooms (and occupied-room guests) from the database at startup."""
+        for view in room_views():
+            guest_name = view.pop("guest_name", None)
+            room_no = view["room_no"]
+            self._rooms[room_no] = view
+            if view["status"] == "occupied" and guest_name:
+                self._guests[room_no] = {
+                    "guest_id": view.get("guest_id"),
+                    "room_no": room_no,
+                    "full_name": guest_name,
+                    "room_type": view["room_type"],
+                }
 
     def topics(self):
         """Return all broker topics this state knows how to handle."""

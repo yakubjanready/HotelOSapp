@@ -20,6 +20,17 @@ x-app: &app
       condition: service_healthy
   restart: unless-stopped
 
+# Domain services need the broker AND a migrated+seeded database.
+x-app-db: &app-db
+  <<: *app
+  depends_on:
+    broker:
+      condition: service_healthy
+    postgres:
+      condition: service_healthy
+    seeder:
+      condition: service_completed_successfully
+
 services:
   # ---- infrastructure ----------------------------------------------------
   postgres:
@@ -131,31 +142,31 @@ services:
 
   # ---- domain services ---------------------------------------------------
   reception:
-    <<: *app
+    <<: *app-db
     command: python -m services.reception
     ports:
       - "9001:9001"
 
   housekeeping:
-    <<: *app
+    <<: *app-db
     command: python -m services.housekeeping
     ports:
       - "9002:9002"
 
   room-service:
-    <<: *app
+    <<: *app-db
     command: python -m services.room_service
     ports:
       - "9003:9003"
 
   maintenance:
-    <<: *app
+    <<: *app-db
     command: python -m services.maintenance
     ports:
       - "9006:9006"
 
   dashboard:
-    <<: *app
+    <<: *app-db
     command: python -m dashboard.dashboard_service
     ports:
       - "8000:8000"

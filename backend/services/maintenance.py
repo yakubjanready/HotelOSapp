@@ -39,8 +39,9 @@ from common.errors import NotFoundError, ValidationError
 from common.logging_config import get_logger
 from common.models import MaintenanceRequest
 from common.rest import install_exception_handlers
-from common.seed_data import build_rooms, build_technicians
+from common.seed_data import build_technicians
 from common.validation import validate_room_no, validate_urgency
+from domain.reference import room_numbers
 
 LOGGER = get_logger(__name__)
 
@@ -75,7 +76,6 @@ class MaintenanceService:
         self._technicians = build_technicians()
         self._lock = threading.Lock()
         self._broker = broker or BrokerClient()
-        self._known_rooms = {room.room_no for room in build_rooms()}
 
     def start(self):
         """Connect to the broker (this service only publishes events)."""
@@ -84,7 +84,7 @@ class MaintenanceService:
 
     def report(self, room_no, urgency):
         """Validate and enqueue an issue; dispatch it now if a tech is free."""
-        room_no = validate_room_no(room_no, self._known_rooms)
+        room_no = validate_room_no(room_no, room_numbers())
         urgency = validate_urgency(urgency)
         with self._lock:
             request = self._create_request(room_no, urgency)
