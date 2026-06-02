@@ -1,0 +1,233 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n";
+import LangSwitcher from "@/components/LangSwitcher";
+import { REALTIME } from "@/lib/config";
+
+type Room = {
+  room_no: number;
+  room_type: string;
+  floor: number;
+  status: string;
+  last_cleaned_at: string | null;
+  guest_name: string | null;
+};
+type Order = { order_id: string; room_no: number; items: string[]; status: string; total: number };
+type Issue = {
+  issue_id: string;
+  room_no: number;
+  urgency: string;
+  priority: number;
+  status: string;
+  technician: string | null;
+};
+type Stats = Record<string, number>;
+type State = { rooms: Room[]; orders: Order[]; issues: Issue[]; stats: Stats };
+
+const STATUS_STYLE: Record<string, string> = {
+  clean: "border-l-emerald-500",
+  occupied: "border-l-blue-500",
+  dirty: "border-l-rose-500",
+  cleaning: "border-l-amber-400",
+  maintenance: "border-l-zinc-500",
+};
+const URGENCY_STYLE: Record<string, string> = {
+  critical: "bg-rose-500/20 text-rose-300",
+  high: "bg-orange-500/20 text-orange-300",
+  normal: "bg-blue-500/20 text-blue-300",
+  low: "bg-zinc-500/20 text-zinc-300",
+};
+
+export default function DashboardPage() {
+  const { user, token, ready, logout, can } = useAuth();
+  const { t } = useI18n();
+  const router = useRouter();
+  const [state, setState] = useState<State | null>(null);
+  const [online, setOnline] = useState(false);
+  const socketRef = useRef<WebSocket | null>(null);
+
+  useEffect(() => {
+    if (ready && !user) router.replace("/");
+  }, [ready, user, router]);
+
+  useEffect(() => {
+    if (!token) return;
+    let stop = false;
+    let retry: ReturnType<typeof setTimeout>;
+
+    const connect = () => {
+      const ws = new WebSocket(`${REALTIME}/ws?token=${encodeURIComponent(token)}`);
+      socketRef.current = ws;
+      ws.onopen = () => setOnline(true);
+      ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg?.state) setState(msg.state);
+      };
+      ws.onclose = () => {
+        setOnline(false);
+        if (!stop) retry = setTimeout(connect, 2000);
+      };
+    };
+    connect();
+    return () => {
+      stop = true;
+      clearTimeout(retry);
+      socketRef.current?.close();
+    };
+  }, [token]);
+
+  if (!user) return null;
+
+  const canRooms = can("frontdesk:view") || can("housekeeping:view");
+  const canOrders = can("roomservice:view");
+  const canIssues = can("maintenance:view");
+  const anyPanel = canRooms || canOrders || canIssues;
+
+  return (
+    <main className="min-h-screen">
+      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-panel/80 backdrop-blur border-b border-white/10">
+        <div className="flex items-center gap-3">
+          <span className="text-2xl">🏨</span>
+          <div>
+            <h1 className="font-display text-xl text-champagne leading-none">{t("app_title")}</h1>
+            <p className="text-xs text-muted">{t("subtitle")}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <span
+            className={`badge ${online ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}
+          >
+            {online ? t("connected") : t("disconnected")}
+          </span>
+          <div className="text-right">
+            <div className="text-sm">{user.full_name}</div>
+            <div className="text-[11px] text-champagne">{user.role_label}</div>
+          </div>
+          <LangSwitcher />
+          <button
+            onClick={() => {
+              logout();
+              router.replace("/");
+            }}
+            className="text-xs rounded-lg bg-white/5 px-3 py-2 hover:bg-white/10"
+          >
+            {t("logout")}
+          </button>
+        </div>
+      </header>
+
+      <div className="p-6 max-w-7xl mx-auto space-y-7">
+        {!anyPanel && <div className="card p-8 text-center text-muted">{t("no_access")}</div>}
+
+        {anyPanel && state && <StatsRow stats={state.stats} t={t} />}
+
+        {canRooms && state && (
+          <Section title={t("rooms")}>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+              {state.rooms.map((r) => (
+                <div
+                  key={r.room_no}
+                  className={`card p-3 border-l-4 ${STATUS_STYLE[r.status] ?? "border-l-zinc-500"}`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xl font-bold">{r.room_no}</span>
+                    <span className="badge bg-white/10 text-ivory">{r.status}</span>
+                  </div>
+                  <div className="text-xs text-muted capitalize mt-1">
+                    {r.room_type} · {r.floor}F
+                  </div>
+                  <div className="text-[13px] mt-1.5">
+                    {r.status === "occupied" && r.guest_name ? `👤 ${r.guest_name}` : "—"}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Section>
+        )}
+
+        <div className="grid lg:grid-cols-2 gap-7">
+          {canOrders && state && (
+            <Section title={t("orders")}>
+              {state.orders.length === 0 ? (
+                <Empty text={t("no_orders")} />
+              ) : (
+                <div className="space-y-2">
+                  {state.orders.map((o) => (
+                    <div key={o.order_id} className="card p-3 flex items-center gap-3 text-sm">
+                      <span className="font-mono text-xs bg-onyx px-2 py-0.5 rounded">
+                        #{o.room_no}
+                      </span>
+                      <span className="flex-1 truncate text-muted">{o.items.join(", ")}</span>
+                      <span className="badge bg-blue-500/20 text-blue-300">{o.status}</span>
+                      <span className="font-semibold text-emerald-300">${o.total.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Section>
+          )}
+
+          {canIssues && state && (
+            <Section title={t("issues")}>
+              {state.issues.length === 0 ? (
+                <Empty text={t("no_issues")} />
+              ) : (
+                <div className="space-y-2">
+                  {state.issues.map((i) => (
+                    <div key={i.issue_id} className="card p-3 flex items-center gap-3 text-sm">
+                      <span className={`badge ${URGENCY_STYLE[i.urgency] ?? ""}`}>{i.urgency}</span>
+                      <span className="font-mono text-xs bg-onyx px-2 py-0.5 rounded">
+                        #{i.room_no}
+                      </span>
+                      <span className="flex-1 capitalize text-muted">
+                        {i.status.replace("_", " ")}
+                      </span>
+                      <span className="text-xs">{i.technician ?? "—"}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Section>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function StatsRow({ stats, t }: { stats: Stats; t: (k: string) => string }) {
+  const cards: [string, string, string][] = [
+    ["total_rooms", t("total_rooms"), "border-t-zinc-500"],
+    ["occupied", t("occupied"), "border-t-blue-500"],
+    ["available", t("available"), "border-t-emerald-500"],
+    ["dirty_or_cleaning", t("cleaning"), "border-t-rose-500"],
+    ["open_issues", t("open_issues"), "border-t-orange-500"],
+    ["active_orders", t("active_orders"), "border-t-blue-500"],
+  ];
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      {cards.map(([key, label, border]) => (
+        <div key={key} className={`card p-4 border-t-4 ${border}`}>
+          <div className="text-3xl font-bold">{stats[key] ?? 0}</div>
+          <div className="text-xs text-muted mt-1">{label}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="text-sm text-muted border-b border-white/10 pb-2 mb-3">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Empty({ text }: { text: string }) {
+  return <div className="card p-6 text-center text-muted text-sm">{text}</div>;
+}

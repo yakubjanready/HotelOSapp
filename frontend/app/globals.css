@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 80% -10%, #1b1b22 0%, #0e0e11 55%);
+  color: #f7f5f0;
+  min-height: 100vh;
+}
+
+.card {
+  @apply bg-card border border-white/10 rounded-2xl shadow-soft;
+}
+
+.badge {
+  @apply inline-block text-[11px] font-semibold uppercase tracking-wide px-2.5 py-1 rounded-full;
+}

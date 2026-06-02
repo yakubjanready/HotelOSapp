@@ -176,5 +176,16 @@ services:
     ports:
       - "8000:8000"
 
+  # ---- Next.js frontend (talks to gateway :8080 + realtime :8000) ---------
+  frontend:
+    build:
+      context: ./frontend
+    image: hotelos-frontend:latest
+    ports:
+      - "3000:3000"
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
 volumes:
   pgdata:

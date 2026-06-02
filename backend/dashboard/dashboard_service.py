@@ -55,6 +55,7 @@ from common.constants import (
 from common.errors import AuthError
 from common.logging_config import get_logger
 from common.rest import install_exception_handlers
+from common.jwt_utils import decode_token
 from common.security import require_token
 from domain.reference import room_views
 
@@ -359,13 +360,24 @@ def index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+def _ws_authorized(token):
+    """Accept either a valid JWT access token or the legacy static API token."""
+    try:
+        require_token(token)  # legacy static token (back-compat)
+        return True
+    except AuthError:
+        pass
+    try:
+        return decode_token(token).get("type") == "access"
+    except AuthError:
+        return False
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     """Stream live snapshots to an authenticated browser; reject bad tokens."""
     token = websocket.query_params.get("token", "")
-    try:
-        require_token(token)
-    except AuthError:
+    if not _ws_authorized(token):
         LOGGER.warning("Rejected WebSocket connection: invalid token")
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return

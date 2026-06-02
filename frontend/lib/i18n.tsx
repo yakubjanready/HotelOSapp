@@ -1,0 +1,69 @@
+"use client";
+
+import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+
+export type Lang = "en" | "uz" | "ru";
+
+// Minimal in-app dictionary (EN / UZ / RU). A larger app would use next-intl.
+const DICT: Record<string, Record<Lang, string>> = {
+  app_title: { en: "HotelOS", uz: "HotelOS", ru: "HotelOS" },
+  subtitle: {
+    en: "Operations Console",
+    uz: "Operatsiyalar konsoli",
+    ru: "Операционная консоль",
+  },
+  email: { en: "Email", uz: "Email", ru: "Эл. почта" },
+  password: { en: "Password", uz: "Parol", ru: "Пароль" },
+  sign_in: { en: "Sign in", uz: "Kirish", ru: "Войти" },
+  signing_in: { en: "Signing in…", uz: "Kirilmoqda…", ru: "Вход…" },
+  logout: { en: "Log out", uz: "Chiqish", ru: "Выход" },
+  rooms: { en: "Rooms", uz: "Xonalar", ru: "Номера" },
+  orders: { en: "Active Orders", uz: "Faol buyurtmalar", ru: "Активные заказы" },
+  issues: { en: "Open Issues", uz: "Ochiq muammolar", ru: "Открытые заявки" },
+  total_rooms: { en: "Total", uz: "Jami", ru: "Всего" },
+  occupied: { en: "Occupied", uz: "Band", ru: "Занято" },
+  available: { en: "Available", uz: "Bo'sh", ru: "Свободно" },
+  cleaning: { en: "Dirty + Cleaning", uz: "Iflos + Tozalash", ru: "Уборка" },
+  open_issues: { en: "Open Issues", uz: "Muammolar", ru: "Заявки" },
+  active_orders: { en: "Active Orders", uz: "Buyurtmalar", ru: "Заказы" },
+  connected: { en: "Live", uz: "Jonli", ru: "Онлайн" },
+  disconnected: { en: "Offline", uz: "Uzilgan", ru: "Оффлайн" },
+  no_orders: { en: "No active orders", uz: "Faol buyurtma yo'q", ru: "Нет активных заказов" },
+  no_issues: { en: "No open issues", uz: "Ochiq muammo yo'q", ru: "Нет открытых заявок" },
+  no_access: {
+    en: "Your role has no operational panels.",
+    uz: "Rolingizda operatsion panel yo'q.",
+    ru: "Для вашей роли нет панелей.",
+  },
+  guest: { en: "Guest", uz: "Mehmon", ru: "Гость" },
+};
+
+type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };
+const I18nContext = createContext<I18nState | null>(null);
+const STORAGE_KEY = "hotelos.lang";
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>("en");
+
+  useEffect(() => {
+    const saved = localStorage.getItem(STORAGE_KEY) as Lang | null;
+    if (saved === "en" || saved === "uz" || saved === "ru") setLangState(saved);
+  }, []);
+
+  function setLang(l: Lang) {
+    setLangState(l);
+    localStorage.setItem(STORAGE_KEY, l);
+  }
+
+  function t(key: string) {
+    return DICT[key]?.[lang] ?? key;
+  }
+
+  return <I18nContext.Provider value={{ lang, setLang, t }}>{children}</I18nContext.Provider>;
+}
+
+export function useI18n() {
+  const ctx = useContext(I18nContext);
+  if (!ctx) throw new Error("useI18n must be used within I18nProvider");
+  return ctx;
+}
