@@ -5,6 +5,8 @@ broker, services, and dashboard. No other module should hard-code these values;
 import them from here instead so the whole system stays consistent.
 """
 
+import os
+
 # ---------------------------------------------------------------------------
 # Room states (housekeeping lifecycle)
 # ---------------------------------------------------------------------------
@@ -127,7 +129,14 @@ SERVICE_PORTS = {
 # ---------------------------------------------------------------------------
 # Networking defaults
 # ---------------------------------------------------------------------------
-BROKER_HOST = "127.0.0.1"
+# Where broker CLIENTS connect. Locally this is the loopback address; under
+# docker-compose each service sets HOTELOS_BROKER_HOST to the broker's service
+# name (e.g. "broker") so containers can reach it across the compose network.
+BROKER_HOST = os.environ.get("HOTELOS_BROKER_HOST", "127.0.0.1")
+
+# Where SERVERS bind (the broker and every uvicorn service). 0.0.0.0 makes them
+# reachable from other containers / the host; override with HOTELOS_BIND_HOST.
+BIND_HOST = os.environ.get("HOTELOS_BIND_HOST", "0.0.0.0")
 
 # ---------------------------------------------------------------------------
 # Broker protocol and networking internals (JSON-line protocol)

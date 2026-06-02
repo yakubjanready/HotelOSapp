@@ -1,0 +1,10 @@
+# Keep the build context small and reproducible.
+venv/
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.git/
+.gitignore
+.claude/
+.DS_Store

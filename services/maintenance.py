@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from common.broker_client import BrokerClient
 from common.constants import (
-    BROKER_HOST,
+    BIND_HOST,
     ISSUE_ID_PREFIX,
     MAINTENANCE_SERVICE_PORT,
     REQUEST_IN_PROGRESS,
@@ -253,7 +253,7 @@ def _dispatch_view(request, assignment):
 
 def main():
     """Run the maintenance service with Uvicorn."""
-    uvicorn.run(app, host=BROKER_HOST, port=MAINTENANCE_SERVICE_PORT)
+    uvicorn.run(app, host=BIND_HOST, port=MAINTENANCE_SERVICE_PORT)
 
 
 if __name__ == "__main__":

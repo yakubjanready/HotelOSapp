@@ -21,7 +21,7 @@ from fastapi import FastAPI
 
 from common.broker_client import BrokerClient
 from common.constants import (
-    BROKER_HOST,
+    BIND_HOST,
     CLEAN_DURATION_SECONDS,
     HOUSEKEEPING_SERVICE_PORT,
     ROOM_CLEAN,
@@ -136,7 +136,7 @@ def queue():
 
 def main():
     """Run the housekeeping service with Uvicorn."""
-    uvicorn.run(app, host=BROKER_HOST, port=HOUSEKEEPING_SERVICE_PORT)
+    uvicorn.run(app, host=BIND_HOST, port=HOUSEKEEPING_SERVICE_PORT)
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ import threading
 from common.constants import (
     ACTION_PUBLISH,
     ACTION_SUBSCRIBE,
-    BROKER_HOST,
+    BIND_HOST,
     BROKER_PORT,
     ENCODING,
     LOG_FORMAT,
@@ -68,7 +68,7 @@ class _ClientConnection:
 class Broker:
     """In-memory pub/sub broker that fans messages out to topic subscribers."""
 
-    def __init__(self, host=BROKER_HOST, port=BROKER_PORT):
+    def __init__(self, host=BIND_HOST, port=BROKER_PORT):
         self._host = host
         self._port = port
         self._server_sock = None

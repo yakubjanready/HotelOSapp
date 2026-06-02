@@ -29,7 +29,7 @@ from fastapi.staticfiles import StaticFiles
 
 from common.broker_client import BrokerClient
 from common.constants import (
-    BROKER_HOST,
+    BIND_HOST,
     DASHBOARD_SERVICE_PORT,
     ORDER_DELIVERED,
     REQUEST_IN_PROGRESS,
@@ -319,7 +319,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 def main():
     """Run the dashboard with Uvicorn."""
-    uvicorn.run(app, host=BROKER_HOST, port=DASHBOARD_SERVICE_PORT)
+    uvicorn.run(app, host=BIND_HOST, port=DASHBOARD_SERVICE_PORT)
 
 
 if __name__ == "__main__":

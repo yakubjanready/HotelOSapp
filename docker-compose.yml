@@ -1,0 +1,60 @@
+# HotelOS full stack: custom broker + 4 services + dashboard, each in its own
+# container. They all share ONE image (built once) and run a different command.
+# Services reach the broker by its compose service name ("broker") via the
+# HOTELOS_BROKER_HOST env var, and only start once the broker is healthy.
+
+x-service: &service
+  build: .
+  image: hotelos:latest
+  environment:
+    HOTELOS_BROKER_HOST: broker
+  depends_on:
+    broker:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  broker:
+    build: .
+    image: hotelos:latest
+    command: python -m broker.broker
+    ports:
+      - "9000:9000"
+    healthcheck:
+      # The broker speaks raw TCP, so probe it by opening a socket to its port.
+      test: ["CMD", "python", "-c",
+             "import socket; socket.create_connection(('127.0.0.1', 9000), 2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  reception:
+    <<: *service
+    command: python -m services.reception
+    ports:
+      - "9001:9001"
+
+  housekeeping:
+    <<: *service
+    command: python -m services.housekeeping
+    ports:
+      - "9002:9002"
+
+  room-service:
+    <<: *service
+    command: python -m services.room_service
+    ports:
+      - "9003:9003"
+
+  maintenance:
+    <<: *service
+    command: python -m services.maintenance
+    ports:
+      - "9006:9006"
+
+  dashboard:
+    <<: *service
+    command: python -m dashboard.dashboard_service
+    ports:
+      - "8000:8000"

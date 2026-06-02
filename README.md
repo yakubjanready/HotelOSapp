@@ -41,6 +41,33 @@ Operatsiyalar paneli: <http://127.0.0.1:8000> (API tokenni kiriting, so'ng ulana
 | Maintenance    | 9006  |
 | Dashboard      | 8000  |
 
+### Docker bilan ishga tushirish
+
+Butun tizim Docker'da — har bir komponent (broker + 4 servis + dashboard)
+alohida konteynerda, `docker-compose` bilan bog'langan holda ishlaydi:
+
+```bash
+docker compose up --build
+```
+
+Hammasi bitta `hotelos:latest` image'dan quriladi (har konteyner boshqa buyruq
+bilan ishlaydi). Servislar brokerga `broker` xost nomi orqali ulanadi
+(`HOTELOS_BROKER_HOST` env-o'zgaruvchisi) va faqat broker "healthy" bo'lgach
+ishga tushadi. Panel xuddi shunday <http://127.0.0.1:8000> da ochiladi.
+
+To'xtatish: `docker compose down`. Dockerlangan stack ustida testlarni ishga
+tushirish ham mumkin (portlar xostga ochilgan):
+
+```bash
+docker compose up -d --build      # fonda ko'tarish
+python tests/scenarios.py         # TS-01…TS-08 (8/8 PASS)
+docker compose down               # to'xtatish
+```
+
+> Eslatma: broker manzili `common/constants.py` da `HOTELOS_BROKER_HOST`
+> orqali sozlanadi (mahalliy ishda `127.0.0.1`, compose'da `broker`), serverlar
+> esa `HOTELOS_BIND_HOST` (`0.0.0.0`) ga bog'lanadi.
+
 ## Arxitektura
 
 Custom broker + 5 servis. Batafsil `CLAUDE.md` da. Qisqacha: har bir servis
