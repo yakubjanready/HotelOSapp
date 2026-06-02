@@ -1,31 +1,23 @@
-"""Maintenance service for HotelOS.
+"""Maintenance service for HotelOS — PostgreSQL backed.
 
-Reported issues are dispatched to technicians by urgency. The open issues are
-held in a :mod:`heapq` **min-heap** keyed first by urgency priority (Critical=1
-… Low=4), so the most urgent issue is always popped first in O(log n). Heap
-elements are tuples ``(priority_number, seq, request)``:
+Owns ``maintenance_requests`` and ``technicians``. Reported issues are dispatched
+to technicians by urgency: the most urgent OPEN request is assigned to the first
+free technician (Critical=1 … Low=4; equal urgency breaks by report time). On
+resolve, the technician is freed and the next waiting issue is dispatched. Run::
 
-* ``priority_number`` — from :data:`URGENCY_PRIORITY`; lower means more urgent.
-* ``seq`` — a monotonically increasing arrival counter. It serves as the FIFO
-  tie-break (equal-priority issues come out oldest-first) **and** guarantees the
-  third element (the non-orderable ``MaintenanceRequest``) is never compared.
-
-The service communicates **only** through :mod:`common.broker_client`. Run it::
-
-    python -m services.maintenance   # the broker must already be running
+    python -m services.maintenance   # broker + postgres must be running
 """
 
-import heapq
-import threading
+import uuid
 
 import uvicorn
 from fastapi import FastAPI
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from common.broker_client import BrokerClient
 from common.constants import (
     BIND_HOST,
-    ISSUE_ID_PREFIX,
     MAINTENANCE_SERVICE_PORT,
     REQUEST_IN_PROGRESS,
     REQUEST_OPEN,
@@ -35,15 +27,27 @@ from common.constants import (
     TOPIC_MAINTENANCE_RESOLVED,
     URGENCY_PRIORITY,
 )
+from common.db_sync import SessionLocal
 from common.errors import NotFoundError, ValidationError
 from common.logging_config import get_logger
-from common.models import MaintenanceRequest
 from common.rest import install_exception_handlers
-from common.seed_data import build_technicians
 from common.validation import validate_room_no, validate_urgency
+from domain.models import MaintenanceRequest, Technician
 from domain.reference import room_numbers
 
 LOGGER = get_logger(__name__)
+
+
+def issue_to_dict(request):
+    """Render a MaintenanceRequest as a plain dict (with its numeric priority)."""
+    return {
+        "issue_id": str(request.id),
+        "room_no": request.room_no,
+        "urgency": request.urgency,
+        "priority": URGENCY_PRIORITY[request.urgency],
+        "status": request.status,
+        "technician": request.technician_code,
+    }
 
 
 class ReportRequest(BaseModel):
@@ -53,28 +57,10 @@ class ReportRequest(BaseModel):
     urgency: str
 
 
-def issue_to_dict(request):
-    """Render a MaintenanceRequest as a plain dict (with its numeric priority)."""
-    return {
-        "issue_id": request.issue_id,
-        "room_no": request.room_no,
-        "urgency": request.urgency,
-        "priority": URGENCY_PRIORITY[request.urgency],
-        "status": request.status,
-        "technician": request.technician,
-    }
-
-
 class MaintenanceService:
-    """Owns the priority queue + technicians and dispatches by urgency."""
+    """Dispatches maintenance requests to technicians by urgency (DB backed)."""
 
     def __init__(self, broker=None):
-        self._heap = []  # min-heap of (priority_number, seq, request)
-        self._seq = 0  # monotonic arrival counter -> FIFO tie-break
-        self._issue_seq = 0  # issue id counter
-        self._open = {}  # issue_id -> MaintenanceRequest (not yet resolved)
-        self._technicians = build_technicians()
-        self._lock = threading.Lock()
         self._broker = broker or BrokerClient()
 
     def start(self):
@@ -83,122 +69,117 @@ class MaintenanceService:
         LOGGER.info("Maintenance service connected to broker")
 
     def report(self, room_no, urgency):
-        """Validate and enqueue an issue; dispatch it now if a tech is free."""
+        """Validate and persist an issue; dispatch it now if a tech is free."""
         room_no = validate_room_no(room_no, room_numbers())
         urgency = validate_urgency(urgency)
-        with self._lock:
-            request = self._create_request(room_no, urgency)
-            self._push(request)
-            assignment = self._try_dispatch()  # assign immediately if possible
-        self._publish_reported(request)
+        with SessionLocal() as session:
+            request = MaintenanceRequest(room_no=room_no, urgency=urgency, status=REQUEST_OPEN)
+            session.add(request)
+            session.flush()
+            assignment = self._dispatch(session)  # may assign this or a waiting issue
+            issue = issue_to_dict(request)
+            session.commit()
+        self._broker.publish(
+            TOPIC_MAINTENANCE_REPORTED,
+            {
+                "issue_id": issue["issue_id"],
+                "room_no": room_no,
+                "urgency": urgency,
+                "priority": issue["priority"],
+            },
+        )
         if assignment is not None:
-            self._publish_assigned(*assignment)
-        LOGGER.info("Reported %s (%s) for room %s", request.issue_id, urgency, room_no)
-        return request, assignment
+            self._publish_assigned(assignment)
+        LOGGER.info("Reported %s (%s) for room %s", issue["issue_id"], urgency, room_no)
+        return issue, assignment
 
     def resolve(self, issue_id):
         """Resolve an assigned issue, free its tech, and dispatch the next one."""
-        with self._lock:
-            request = self._require_assigned(issue_id)
-            technician = self._technician_by_id(request.technician)
+        with SessionLocal() as session:
+            request = self._require_assigned(session, issue_id)
+            technician = session.scalar(
+                select(Technician)
+                .where(Technician.code == request.technician_code)
+                .with_for_update()
+            )
             request.status = REQUEST_RESOLVED
-            del self._open[issue_id]
             if technician is not None:
                 technician.is_available = True
-            assignment = self._try_dispatch()  # hand the next waiting issue over
-        self._publish_resolved(request)
-        if assignment is not None:
-            self._publish_assigned(*assignment)
-        LOGGER.info("Resolved %s", issue_id)
-        return request, assignment
-
-    def issues_snapshot(self):
-        """Return open issues, most urgent first (priority, then arrival time)."""
-        with self._lock:
-            ordered = sorted(
-                self._open.values(),
-                key=lambda req: (URGENCY_PRIORITY[req.urgency], req.reported_at),
-            )
-            return [issue_to_dict(req) for req in ordered]
-
-    # -- internal helpers (all assume the lock is held) ---------------------
-
-    def _create_request(self, room_no, urgency):
-        """Create an OPEN MaintenanceRequest and track it in the open map."""
-        self._issue_seq += 1
-        request = MaintenanceRequest(
-            issue_id=f"{ISSUE_ID_PREFIX}{self._issue_seq}",
-            room_no=room_no,
-            urgency=urgency,
-            status=REQUEST_OPEN,
+            issue = issue_to_dict(request)
+            assignment = self._dispatch(session)
+            session.commit()
+        self._broker.publish(
+            TOPIC_MAINTENANCE_RESOLVED, {"issue_id": issue["issue_id"], "room_no": issue["room_no"]}
         )
-        self._open[request.issue_id] = request
-        return request
+        if assignment is not None:
+            self._publish_assigned(assignment)
+        LOGGER.info("Resolved %s", issue_id)
+        return issue, assignment
 
-    def _push(self, request):
-        """Push a request onto the heap with its priority and arrival counter."""
-        self._seq += 1
-        heapq.heappush(self._heap, (URGENCY_PRIORITY[request.urgency], self._seq, request))
-
-    def _try_dispatch(self):
-        """Pop the most urgent waiting issue to a free tech, or return None."""
-        technician = self._free_technician()
-        if technician is None or not self._heap:
+    def _dispatch(self, session):
+        """Assign the most urgent OPEN issue to a free tech; return an assignment dict."""
+        technician = session.scalar(
+            select(Technician)
+            .where(Technician.is_available.is_(True))
+            .order_by(Technician.code)
+            .with_for_update()
+            .limit(1)
+        )
+        if technician is None:
             return None
-        _, _, request = heapq.heappop(self._heap)
+        opens = session.scalars(
+            select(MaintenanceRequest)
+            .where(MaintenanceRequest.status == REQUEST_OPEN)
+            .with_for_update()
+        ).all()
+        if not opens:
+            return None
+        request = min(opens, key=lambda r: (URGENCY_PRIORITY[r.urgency], r.reported_at))
         technician.is_available = False
         request.status = REQUEST_IN_PROGRESS
-        request.technician = technician.staff_id
-        return request, technician
+        request.technician_code = technician.code
+        return {
+            "issue_id": str(request.id),
+            "room_no": request.room_no,
+            "technician_id": technician.code,
+            "technician_name": technician.name,
+        }
 
-    def _free_technician(self):
-        """Return the first available technician, or None if all are busy."""
-        return next((tech for tech in self._technicians if tech.is_available), None)
-
-    def _technician_by_id(self, technician_id):
-        """Look up a technician by id, or None if not found."""
-        return next((tech for tech in self._technicians if tech.staff_id == technician_id), None)
-
-    def _require_assigned(self, issue_id):
-        """Return an open, currently-assigned issue or raise a safe error."""
-        request = self._open.get(issue_id)
-        if request is None:
+    def _require_assigned(self, session, issue_id):
+        """Return an open, currently-assigned issue (FOR UPDATE) or raise a safe error."""
+        try:
+            issue_uuid = uuid.UUID(str(issue_id))
+        except (ValueError, TypeError):
+            raise NotFoundError(f"No such open issue: {issue_id}")
+        request = session.scalar(
+            select(MaintenanceRequest).where(MaintenanceRequest.id == issue_uuid).with_for_update()
+        )
+        if request is None or request.status == REQUEST_RESOLVED:
             raise NotFoundError(f"No such open issue: {issue_id}")
         if request.status != REQUEST_IN_PROGRESS:
             raise ValidationError(f"Issue {issue_id} is not assigned to a technician.")
         return request
 
-    # -- publishing ---------------------------------------------------------
-
-    def _publish_reported(self, request):
-        """Announce a newly reported issue on the broker."""
-        self._broker.publish(
-            TOPIC_MAINTENANCE_REPORTED,
-            {
-                "issue_id": request.issue_id,
-                "room_no": request.room_no,
-                "urgency": request.urgency,
-                "priority": URGENCY_PRIORITY[request.urgency],
-            },
-        )
-
-    def _publish_assigned(self, request, technician):
+    def _publish_assigned(self, assignment):
         """Announce that an issue was assigned to a technician."""
         self._broker.publish(
             TOPIC_MAINTENANCE_ASSIGNED,
             {
-                "issue_id": request.issue_id,
-                "room_no": request.room_no,
-                "technician_id": technician.staff_id,
-                "technician_name": technician.name,
+                "issue_id": assignment["issue_id"],
+                "room_no": assignment["room_no"],
+                "technician_id": assignment["technician_id"],
+                "technician_name": assignment["technician_name"],
             },
         )
 
-    def _publish_resolved(self, request):
-        """Announce that an issue was resolved."""
-        self._broker.publish(
-            TOPIC_MAINTENANCE_RESOLVED, {"issue_id": request.issue_id, "room_no": request.room_no}
-        )
+    def issues_snapshot(self):
+        """Return open issues, most urgent first (priority, then report time)."""
+        with SessionLocal() as session:
+            opens = session.scalars(
+                select(MaintenanceRequest).where(MaintenanceRequest.status != REQUEST_RESOLVED)
+            ).all()
+            opens.sort(key=lambda r: (URGENCY_PRIORITY[r.urgency], r.reported_at))
+            return [issue_to_dict(request) for request in opens]
 
 
 # ---------------------------------------------------------------------------
@@ -213,6 +194,11 @@ install_exception_handlers(app)  # global safe error handling for every endpoint
 def _startup():
     """Connect the service to the broker when the API starts."""
     service.start()
+
+
+def _dispatch_view(issue, assignment):
+    """Shape an (issue, optional assignment) pair into a REST response."""
+    return {"issue": issue, "assignment": assignment}
 
 
 @app.post("/report")
@@ -231,24 +217,6 @@ def resolve(issue_id: str):
 def issues():
     """Return the open issues ordered by priority."""
     return {"ok": True, "issues": service.issues_snapshot()}
-
-
-def _dispatch_view(request, assignment):
-    """Shape an (issue, optional assignment) pair into a REST response.
-
-    ``assignment`` describes whichever issue was just handed to a technician —
-    the reported issue itself (for /report) or the next waiting one (for
-    /resolve) — hence it carries its own issue id to stay unambiguous.
-    """
-    view = {"issue": issue_to_dict(request), "assignment": None}
-    if assignment is not None:
-        next_request, technician = assignment
-        view["assignment"] = {
-            "issue_id": next_request.issue_id,
-            "technician_id": technician.staff_id,
-            "technician_name": technician.name,
-        }
-    return view
 
 
 def main():

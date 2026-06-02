@@ -1,23 +1,19 @@
-"""Housekeeping service for HotelOS.
+"""Housekeeping service for HotelOS — PostgreSQL backed.
 
-Listens for vacated rooms, queues them for cleaning, and drives each room
-through a two-phase status transition (CLEANING -> CLEAN). Every status change
-is published on the broker, where Reception and the Dashboard consume it. The
-service communicates **only** through :mod:`common.broker_client`.
+Owns ``housekeeping_tasks``. Listens for vacated rooms, creates a cleaning task
+per room, and drives each room through a two-phase status transition
+(CLEANING -> CLEAN). Every status change is published on the broker, where
+Reception and the Dashboard consume it. Run it with::
 
-The cleaning queue is a :class:`collections.deque`: rooms are cleaned in the
-order they are vacated (FIFO), and a deque gives O(1) append/popleft at both
-ends — the natural fit for a work queue. Run it with::
-
-    python -m services.housekeeping   # the broker must already be running
+    python -m services.housekeeping   # broker + postgres must be running
 """
 
+import datetime as dt
 import threading
-from collections import deque
-from datetime import datetime
 
 import uvicorn
 from fastapi import FastAPI
+from sqlalchemy import select
 
 from common.broker_client import BrokerClient
 from common.constants import (
@@ -29,22 +25,25 @@ from common.constants import (
     TOPIC_ROOM_STATUS_CHANGED,
     TOPIC_ROOM_VACATED,
 )
+from common.db_sync import SessionLocal
 from common.errors import ValidationError
 from common.logging_config import get_logger
 from common.rest import install_exception_handlers
 from common.validation import validate_room_no
+from domain.models import HousekeepingTask
 from domain.reference import room_numbers
 
 LOGGER = get_logger(__name__)
 
+_PENDING = "pending"
+_IN_PROGRESS = "in_progress"
+_DONE = "done"
+
 
 class HousekeepingService:
-    """Maintains the cleaning queue and emits room status events."""
+    """Maintains cleaning tasks and emits room status events."""
 
     def __init__(self, broker=None):
-        # FIFO work queue of room numbers awaiting cleaning.
-        self._queue = deque()
-        self._lock = threading.Lock()
         self._broker = broker or BrokerClient()
 
     def start(self):
@@ -59,37 +58,58 @@ class HousekeepingService:
             LOGGER.warning("Malformed room.vacated payload: %r", payload)
             return
         room_no = payload["room_no"]
-        with self._lock:
-            if room_no not in self._queue:
-                self._queue.append(room_no)
+        with SessionLocal() as session:
+            pending = session.scalar(
+                select(HousekeepingTask.id).where(
+                    HousekeepingTask.room_no == room_no, HousekeepingTask.status == _PENDING
+                )
+            )
+            if pending is None:
+                session.add(HousekeepingTask(room_no=room_no, status=_PENDING))
+                session.commit()
         LOGGER.info("Room %s queued for cleaning", room_no)
 
     def clean(self, room_no):
         """Start the two-phase clean of a queued room and return its number.
 
-        Phase 1 publishes CLEANING immediately and removes the room from the
-        queue; phase 2 publishes CLEAN (with a timestamp) after a short delay,
-        simulating the time the cleaning takes.
+        Phase 1 marks the task in-progress and publishes CLEANING immediately;
+        phase 2 publishes CLEAN with a timestamp after a short delay.
         """
-        room_no = self._validate_queued(room_no)
+        room_no = self._claim_task(room_no)
         self._publish_status(room_no, ROOM_CLEANING)  # phase 1
         timer = threading.Timer(CLEAN_DURATION_SECONDS, self._finish_cleaning, args=(room_no,))
         timer.daemon = True
         timer.start()
         return room_no
 
-    def _validate_queued(self, room_no):
-        """Reject invalid or not-queued room numbers; remove from the queue."""
-        room_no = validate_room_no(room_no, room_numbers())  # ValidationError if bad
-        with self._lock:
-            if room_no not in self._queue:
+    def _claim_task(self, room_no):
+        """Reject invalid/not-queued rooms; mark the pending task in-progress."""
+        room_no = validate_room_no(room_no, room_numbers())
+        with SessionLocal() as session:
+            task = session.scalar(
+                select(HousekeepingTask)
+                .where(HousekeepingTask.room_no == room_no, HousekeepingTask.status == _PENDING)
+                .with_for_update()
+            )
+            if task is None:
                 raise ValidationError(f"Room {room_no} is not in the cleaning queue.")
-            self._queue.remove(room_no)
+            task.status = _IN_PROGRESS
+            session.commit()
         return room_no
 
     def _finish_cleaning(self, room_no):
-        """Phase 2: announce the room is CLEAN with the completion timestamp."""
-        self._publish_status(room_no, ROOM_CLEAN, timestamp=datetime.now().isoformat())
+        """Phase 2: mark the task done and announce the room is CLEAN."""
+        with SessionLocal() as session:
+            task = session.scalar(
+                select(HousekeepingTask)
+                .where(HousekeepingTask.room_no == room_no, HousekeepingTask.status == _IN_PROGRESS)
+                .with_for_update()
+            )
+            if task is not None:
+                task.status = _DONE
+                session.commit()
+        timestamp = dt.datetime.now(dt.timezone.utc).isoformat()
+        self._publish_status(room_no, ROOM_CLEAN, timestamp=timestamp)
         LOGGER.info("Room %s cleaned", room_no)
 
     def _publish_status(self, room_no, new_status, timestamp=None):
@@ -101,9 +121,15 @@ class HousekeepingService:
         LOGGER.info("Room %s -> %s", room_no, new_status)
 
     def queue_snapshot(self):
-        """Return the current cleaning queue as a list (front first)."""
-        with self._lock:
-            return list(self._queue)
+        """Return the room numbers awaiting cleaning (FIFO by creation time)."""
+        with SessionLocal() as session:
+            return list(
+                session.scalars(
+                    select(HousekeepingTask.room_no)
+                    .where(HousekeepingTask.status == _PENDING)
+                    .order_by(HousekeepingTask.created_at)
+                ).all()
+            )
 
 
 # ---------------------------------------------------------------------------

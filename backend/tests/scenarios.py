@@ -216,11 +216,11 @@ def ts03_clean(room_no):
 
 
 def ts04_order_and_charge():
-    """TS-04: order 2 coffee + sandwich -> DELIVERED, charged to the room bill."""
-    header("TS-04", "Order 2 coffee + sandwich -> DELIVERED, charged to room bill")
+    """TS-04: order 2 espresso + club sandwich -> DELIVERED, charged to the room bill."""
+    header("TS-04", "Order 2 espresso + club sandwich -> DELIVERED, charged to room bill")
     _, guest = checkin("single", "Bob Stone")  # occupy a room so it can be billed
     room_no = guest["room_no"]
-    _, order = place_order(room_no, ["coffee", "coffee", "sandwich"])  # 4+4+9 = 17
+    _, order = place_order(room_no, ["espresso", "espresso", "club_sandwich"])  # 4+4+16 = 24
     order_id = order["order"]["order_id"]
     statuses = [order["order"]["status"]]
     for _ in range(3):
@@ -228,10 +228,10 @@ def ts04_order_and_charge():
     time.sleep(0.6)  # let order.charged reach Reception
     bill = checkout(room_no)[1]["bill"]
     print(f"  room {room_no}, order {order_id} lifecycle: {statuses}")
-    print(f"  service_total billed: {bill['service_total']} (expected 17.0)")
+    print(f"  service_total billed: {bill['service_total']} (expected 24.0)")
     check(
         "TS-04",
-        statuses[-1] == "delivered" and bill["service_total"] == 17.0,
+        statuses[-1] == "delivered" and bill["service_total"] == 24.0,
         f"order DELIVERED, {bill['service_total']} charged to room {room_no}",
     )
 
