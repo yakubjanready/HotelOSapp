@@ -4,8 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import LangSwitcher from "@/components/LangSwitcher";
+import { useToast } from "@/lib/toast";
+import { api } from "@/lib/api";
 import { REALTIME } from "@/lib/config";
+import LangSwitcher from "@/components/LangSwitcher";
+import CheckinForm from "@/components/CheckinForm";
+import OrderForm from "@/components/OrderForm";
+import ReportForm from "@/components/ReportForm";
 
 type Room = {
   room_no: number;
@@ -40,10 +45,13 @@ const URGENCY_STYLE: Record<string, string> = {
   normal: "bg-blue-500/20 text-blue-300",
   low: "bg-zinc-500/20 text-zinc-300",
 };
+const ACTION_BTN =
+  "text-[11px] rounded-md bg-white/10 hover:bg-white/20 px-2 py-1 transition";
 
 export default function DashboardPage() {
   const { user, token, ready, logout, can } = useAuth();
   const { t } = useI18n();
+  const { notify } = useToast();
   const router = useRouter();
   const [state, setState] = useState<State | null>(null);
   const [online, setOnline] = useState(false);
@@ -57,7 +65,6 @@ export default function DashboardPage() {
     if (!token) return;
     let stop = false;
     let retry: ReturnType<typeof setTimeout>;
-
     const connect = () => {
       const ws = new WebSocket(`${REALTIME}/ws?token=${encodeURIComponent(token)}`);
       socketRef.current = ws;
@@ -80,6 +87,12 @@ export default function DashboardPage() {
   }, [token]);
 
   if (!user) return null;
+
+  async function act(path: string, body: unknown, okMsg: string) {
+    const res = await api(path, { method: "POST", body, token });
+    if (res.ok) notify(okMsg, "ok");
+    else notify(res.data?.error || `Error ${res.status}`, "err");
+  }
 
   const canRooms = can("frontdesk:view") || can("housekeeping:view");
   const canOrders = can("roomservice:view");
@@ -121,12 +134,12 @@ export default function DashboardPage() {
 
       <div className="p-6 max-w-7xl mx-auto space-y-7">
         {!anyPanel && <div className="card p-8 text-center text-muted">{t("no_access")}</div>}
-
         {anyPanel && state && <StatsRow stats={state.stats} t={t} />}
 
         {canRooms && state && (
           <Section title={t("rooms")}>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+            {can("frontdesk:create") && <CheckinForm />}
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(155px,1fr))] gap-3">
               {state.rooms.map((r) => (
                 <div
                   key={r.room_no}
@@ -139,8 +152,32 @@ export default function DashboardPage() {
                   <div className="text-xs text-muted capitalize mt-1">
                     {r.room_type} · {r.floor}F
                   </div>
-                  <div className="text-[13px] mt-1.5">
-                    {r.status === "occupied" && r.guest_name ? `👤 ${r.guest_name}` : "—"}
+                  <div className="text-[13px] mt-1.5 min-h-[18px]">
+                    {r.status === "occupied" && r.guest_name ? `👤 ${r.guest_name}` : ""}
+                  </div>
+                  <div className="mt-2 flex gap-1.5">
+                    {r.status === "occupied" && can("frontdesk:update") && (
+                      <button
+                        className={ACTION_BTN}
+                        onClick={() =>
+                          act(`/reception/checkout/${r.room_no}`, { extras: [] },
+                            `${t("act_checkout")} ${r.room_no}`)
+                        }
+                      >
+                        {t("act_checkout")}
+                      </button>
+                    )}
+                    {r.status === "dirty" && can("housekeeping:update") && (
+                      <button
+                        className={ACTION_BTN}
+                        onClick={() =>
+                          act(`/housekeeping/clean/${r.room_no}`, null,
+                            `${t("act_clean")} ${r.room_no}`)
+                        }
+                      >
+                        {t("act_clean")}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -151,6 +188,7 @@ export default function DashboardPage() {
         <div className="grid lg:grid-cols-2 gap-7">
           {canOrders && state && (
             <Section title={t("orders")}>
+              {can("roomservice:create") && <OrderForm />}
               {state.orders.length === 0 ? (
                 <Empty text={t("no_orders")} />
               ) : (
@@ -163,6 +201,16 @@ export default function DashboardPage() {
                       <span className="flex-1 truncate text-muted">{o.items.join(", ")}</span>
                       <span className="badge bg-blue-500/20 text-blue-300">{o.status}</span>
                       <span className="font-semibold text-emerald-300">${o.total.toFixed(2)}</span>
+                      {o.status !== "delivered" && can("roomservice:update") && (
+                        <button
+                          className={ACTION_BTN}
+                          onClick={() =>
+                            act(`/roomservice/order/${o.order_id}/advance`, null, t("act_advance"))
+                          }
+                        >
+                          {t("act_advance")}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -172,6 +220,7 @@ export default function DashboardPage() {
 
           {canIssues && state && (
             <Section title={t("issues")}>
+              {can("maintenance:create") && <ReportForm />}
               {state.issues.length === 0 ? (
                 <Empty text={t("no_issues")} />
               ) : (
@@ -186,6 +235,16 @@ export default function DashboardPage() {
                         {i.status.replace("_", " ")}
                       </span>
                       <span className="text-xs">{i.technician ?? "—"}</span>
+                      {i.status === "in_progress" && can("maintenance:update") && (
+                        <button
+                          className={ACTION_BTN}
+                          onClick={() =>
+                            act(`/maintenance/resolve/${i.issue_id}`, null, t("act_resolve"))
+                          }
+                        >
+                          {t("act_resolve")}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

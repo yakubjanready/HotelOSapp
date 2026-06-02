@@ -36,6 +36,18 @@ const DICT: Record<string, Record<Lang, string>> = {
     ru: "Для вашей роли нет панелей.",
   },
   guest: { en: "Guest", uz: "Mehmon", ru: "Гость" },
+  act_checkin: { en: "Check in", uz: "Joylashtirish", ru: "Заселить" },
+  act_checkout: { en: "Check out", uz: "Chiqarish", ru: "Выселить" },
+  act_clean: { en: "Clean", uz: "Tozalash", ru: "Убрать" },
+  act_advance: { en: "Advance", uz: "Keyingi", ru: "Далее" },
+  act_resolve: { en: "Resolve", uz: "Hal qilish", ru: "Закрыть" },
+  act_report: { en: "Report issue", uz: "Muammo qo'shish", ru: "Создать заявку" },
+  act_order: { en: "Place order", uz: "Buyurtma berish", ru: "Создать заказ" },
+  lbl_room: { en: "Room", uz: "Xona", ru: "Номер" },
+  lbl_urgency: { en: "Urgency", uz: "Shoshilinchlik", ru: "Срочность" },
+  lbl_guest: { en: "Guest name", uz: "Mehmon ismi", ru: "Имя гостя" },
+  lbl_type: { en: "Room type", uz: "Xona turi", ru: "Тип номера" },
+  lbl_items: { en: "Items", uz: "Taomlar", ru: "Позиции" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };
