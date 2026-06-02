@@ -7,34 +7,43 @@
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <header>
-    <h1>HotelOS — Operations Dashboard</h1>
-    <div id="connbar">
-      <input id="token" type="password" placeholder="API token" autocomplete="off" />
-      <button id="connect">Connect</button>
-      <span id="status" class="status off">disconnected</span>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🏨</span>
+      <h1>HotelOS — Operations Dashboard</h1>
+    </div>
+    <div class="conn">
+      <span id="pill" class="pill off">Disconnected</span>
+      <input id="token" class="token" type="password" placeholder="API token" autocomplete="off" />
+      <button id="connect" class="btn">Connect</button>
     </div>
   </header>
 
-  <main>
-    <section>
-      <h2>Rooms</h2>
-      <div id="rooms" class="rooms-grid"></div>
+  <main class="content">
+    <section id="stats" class="stats"></section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Rooms</h2>
+        <div id="legend" class="legend"></div>
+      </div>
+      <div id="rooms" class="rooms"></div>
     </section>
 
-    <div class="two-col">
-      <section>
-        <h2>Active Room-Service Orders</h2>
-        <ul id="orders" class="list"></ul>
+    <div class="cols">
+      <section class="panel">
+        <div class="panel-head"><h2>Active Room-Service Orders</h2></div>
+        <div id="orders" class="orders"></div>
       </section>
 
-      <section>
-        <h2>Open Maintenance Issues</h2>
-        <ul id="issues" class="list"></ul>
+      <section class="panel">
+        <div class="panel-head"><h2>Open Maintenance Issues</h2></div>
+        <div id="issues" class="issues"></div>
       </section>
     </div>
   </main>
 
+  <div id="toast" class="toast"></div>
   <script src="/static/app.js"></script>
 </body>
 </html>

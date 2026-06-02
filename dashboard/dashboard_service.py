@@ -4,13 +4,18 @@ A FastAPI app (port 8000) that subscribes to every operational event on the
 broker, keeps a live in-memory view of rooms, orders, issues, and guests, and
 pushes the updated view to connected browsers over WebSocket — no page reloads.
 
+Each WebSocket message is an envelope ``{"type": "snapshot"|"update", "state":
+{...}}``: a full ``snapshot`` is sent once on connect, then an ``update`` on
+every change. ``state`` holds ``rooms``, ``orders``, ``issues`` (priority
+sorted) and computed ``stats``.
+
 Security:
 
 * A WebSocket connection must present a valid token (``?token=...``); without it
   the connection is rejected (:func:`common.security.require_token`).
-* Every record sent to the browser is passed through
-  :func:`common.security.to_public_view`, so sensitive fields (full billing,
-  passport, full name) never leave the backend — guests appear by short name.
+* Only safe fields are emitted: a guest contributes nothing but their full name
+  (embedded in the occupied room). Payment details and passport never reach the
+  dashboard at all, so there is nothing sensitive to leak.
 * Errors are handled safely; broker-callback failures never crash the service.
 
 Run it (after the broker is up)::
@@ -34,6 +39,8 @@ from common.constants import (
     ORDER_DELIVERED,
     REQUEST_IN_PROGRESS,
     REQUEST_OPEN,
+    ROOM_CLEAN,
+    ROOM_CLEANING,
     ROOM_DIRTY,
     ROOM_OCCUPIED,
     TOPIC_GUEST_CHECKED_IN,
@@ -49,7 +56,7 @@ from common.errors import AuthError
 from common.logging_config import get_logger
 from common.rest import install_exception_handlers
 from common.seed_data import build_rooms
-from common.security import require_token, to_public_view
+from common.security import require_token
 
 LOGGER = get_logger(__name__)
 
@@ -111,16 +118,75 @@ class DashboardState:
             handler(payload)
 
     def public_snapshot(self):
-        """Return a browser-safe snapshot; every record is minimized."""
+        """Return the browser-safe state: rooms, orders, issues (sorted), stats.
+
+        Only safe fields are emitted. A guest contributes nothing but their full
+        name (embedded in the occupied room); payment details and passport never
+        reach the dashboard at all, so there is nothing sensitive to strip.
+        """
         with self._lock:
-            rooms = sorted(self._rooms.values(), key=lambda room: room["room_no"])
-            issues = sorted(self._issues.values(), key=lambda issue: issue.get("priority", 99))
+            rooms = [
+                self._room_out(room)
+                for room in sorted(self._rooms.values(), key=lambda r: r["room_no"])
+            ]
+            orders = [self._order_out(order) for order in self._orders.values()]
+            issues = [
+                self._issue_out(issue)
+                for issue in sorted(self._issues.values(), key=lambda i: i.get("priority", 99))
+            ]
             return {
-                "rooms": [to_public_view(room) for room in rooms],
-                "orders": [to_public_view(order) for order in self._orders.values()],
-                "issues": [to_public_view(issue) for issue in issues],
-                "guests": [to_public_view(guest) for guest in self._guests.values()],
+                "rooms": rooms,
+                "orders": orders,
+                "issues": issues,
+                "stats": self._compute_stats(rooms, orders, issues),
             }
+
+    def _room_out(self, room):
+        """Compose a fresh, browser-safe room dict (guest full name only)."""
+        guest = self._guests.get(room["room_no"])
+        return {
+            "room_no": room["room_no"],
+            "room_type": room["room_type"],
+            "floor": room["floor"],
+            "near_elevator": room["near_elevator"],
+            "status": room["status"],
+            "last_cleaned_at": room["last_cleaned_at"],
+            "guest_name": guest["full_name"] if guest else None,
+        }
+
+    def _order_out(self, order):
+        """Return a fresh copy of an order view (avoids cross-thread mutation)."""
+        return {
+            "order_id": order["order_id"],
+            "room_no": order["room_no"],
+            "items": list(order["items"]),
+            "status": order["status"],
+            "total": order["total"],
+        }
+
+    def _issue_out(self, issue):
+        """Return a fresh copy of an issue view."""
+        return {
+            "issue_id": issue["issue_id"],
+            "room_no": issue["room_no"],
+            "urgency": issue["urgency"],
+            "priority": issue["priority"],
+            "status": issue["status"],
+            "technician": issue["technician"],
+        }
+
+    def _compute_stats(self, rooms, orders, issues):
+        """Aggregate the headline counts shown on the dashboard stat cards."""
+        return {
+            "total_rooms": len(rooms),
+            "occupied": sum(1 for r in rooms if r["status"] == ROOM_OCCUPIED),
+            "available": sum(1 for r in rooms if r["status"] == ROOM_CLEAN),
+            "dirty_or_cleaning": sum(
+                1 for r in rooms if r["status"] in (ROOM_DIRTY, ROOM_CLEANING)
+            ),
+            "open_issues": len(issues),
+            "active_orders": len(orders),
+        }
 
     # -- event handlers (the lock is held by apply()) -----------------------
 
@@ -250,12 +316,12 @@ class DashboardService:
             self._broker.subscribe(topic, self._on_event)
         LOGGER.info("Dashboard subscribed to %d topics", len(self._state.topics()))
 
-    def snapshot(self):
-        """Return the current browser-safe state snapshot."""
-        return self._state.public_snapshot()
+    def snapshot_message(self):
+        """Return the one-time full-state envelope sent right after connecting."""
+        return {"type": "snapshot", "state": self._state.public_snapshot()}
 
     def _on_event(self, topic, payload):
-        """Broker callback: update state, then broadcast the new snapshot."""
+        """Broker callback: update state, then broadcast the new state."""
         try:
             self._state.apply(topic, payload)
         except Exception:  # never let a bad event crash the listener thread
@@ -264,11 +330,11 @@ class DashboardService:
         self._broadcast()
 
     def _broadcast(self):
-        """Schedule a broadcast on the event loop from the broker thread."""
+        """Schedule an update broadcast on the event loop from the broker thread."""
         if self._loop is None:
             return
-        snapshot = self._state.public_snapshot()
-        asyncio.run_coroutine_threadsafe(self.manager.broadcast(snapshot), self._loop)
+        message = {"type": "update", "state": self._state.public_snapshot()}
+        asyncio.run_coroutine_threadsafe(self.manager.broadcast(message), self._loop)
 
 
 # ---------------------------------------------------------------------------
@@ -304,7 +370,7 @@ async def websocket_endpoint(websocket: WebSocket):
         return
     await dashboard.manager.connect(websocket)
     try:
-        await websocket.send_json(dashboard.snapshot())  # initial state
+        await websocket.send_json(dashboard.snapshot_message())  # full snapshot once
         while True:
             await websocket.receive_text()  # keep the connection open
     except WebSocketDisconnect:
