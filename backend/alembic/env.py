@@ -12,6 +12,7 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 import auth.models  # noqa: F401  (register Auth tables on Base.metadata)
+import domain.models  # noqa: F401  (register domain tables on Base.metadata)
 from common.config import get_settings
 from common.db import Base
 

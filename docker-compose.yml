@@ -69,10 +69,21 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # ---- one-shot migrations + seed (runs, then exits) ---------------------
+  seeder:
+    <<: *app
+    command: sh -c "alembic upgrade head && python -m auth.seed && python -m domain.seed"
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   # ---- auth (JWT/RBAC; owns users/roles/permissions) ---------------------
   auth:
     <<: *app
-    command: sh -c "alembic upgrade head && python -m auth.seed && python -m auth.main"
+    command: python -m auth.main
     ports:
       - "8001:8001"
     depends_on:
@@ -80,6 +91,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      seeder:
+        condition: service_completed_successfully
     volumes:
       # Shared JWT keypair (generated on first run); the gateway mounts it ro.
       - ./infra/keys:/app/infra/keys
