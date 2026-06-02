@@ -1,11 +1,18 @@
-# HotelOS full stack: custom broker + 4 services + dashboard, each in its own
-# container. They all share ONE image (built once) and run a different command.
-# Services reach the broker by its compose service name ("broker") via the
-# HOTELOS_BROKER_HOST env var, and only start once the broker is healthy.
+# HotelOS full stack. Infrastructure (postgres, redis) + the custom broker and
+# the existing domain services, all on one compose network. Backend services
+# share ONE image (built from ./backend) and run a different command each.
+#
+# Everything runs with `docker compose up` and zero real API keys: integration
+# adapters fall back to mock mode when their keys are absent (see .env.example).
 
-x-service: &service
-  build: .
-  image: hotelos:latest
+name: hotelos
+
+x-app: &app
+  build:
+    context: ./backend
+  image: hotelos-backend:latest
+  env_file:
+    - .env
   environment:
     HOTELOS_BROKER_HOST: broker
   depends_on:
@@ -14,9 +21,42 @@ x-service: &service
   restart: unless-stopped
 
 services:
+  # ---- infrastructure ----------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hotelos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hotelos}
+      POSTGRES_DB: ${POSTGRES_DB:-hotelos}
+    ports:
+      # Host 5435 -> container 5432 (host 5432-5434 are taken by local Postgres
+      # installs here); services on the compose network still use postgres:5432.
+      - "5435:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hotelos}"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+  # ---- custom message broker (event bus) ---------------------------------
   broker:
-    build: .
-    image: hotelos:latest
+    build:
+      context: ./backend
+    image: hotelos-backend:latest
     command: python -m broker.broker
     ports:
       - "9000:9000"
@@ -29,32 +69,36 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # ---- domain services ---------------------------------------------------
   reception:
-    <<: *service
+    <<: *app
     command: python -m services.reception
     ports:
       - "9001:9001"
 
   housekeeping:
-    <<: *service
+    <<: *app
     command: python -m services.housekeeping
     ports:
       - "9002:9002"
 
   room-service:
-    <<: *service
+    <<: *app
     command: python -m services.room_service
     ports:
       - "9003:9003"
 
   maintenance:
-    <<: *service
+    <<: *app
     command: python -m services.maintenance
     ports:
       - "9006:9006"
 
   dashboard:
-    <<: *service
+    <<: *app
     command: python -m dashboard.dashboard_service
     ports:
       - "8000:8000"
+
+volumes:
+  pgdata:

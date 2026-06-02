@@ -5,3 +5,13 @@ venv/
 # OS / editor / tooling
 .DS_Store
 .claude/
+
+# Secrets & generated keys (never commit)
+.env
+infra/keys/
+*.pem
+
+# Frontend (Next.js)
+node_modules/
+.next/
+frontend/.env*.local

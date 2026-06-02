@@ -1,0 +1,21 @@
+# Web framework
+fastapi
+uvicorn[standard]
+websockets
+pydantic
+pydantic-settings
+
+# Persistence
+sqlalchemy[asyncio]
+asyncpg
+alembic
+
+# Cache / presence / sessions
+redis
+
+# Auth & security
+argon2-cffi
+pyjwt[crypto]
+
+# HTTP client (gateway proxy + integration adapters)
+httpx

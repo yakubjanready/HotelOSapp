@@ -11,19 +11,39 @@ xonalarni tozalash, xona xizmati va texnik xizmatni — muvofiqlashtiradi va
 hammasini real vaqtli web-panelda ko'rsatadi. Har bir servis mustaqil va faqat
 broker orqali muloqot qiladi (servislar bir-birini to'g'ridan-to'g'ri chaqirmaydi).
 
+## Loyiha tuzilmasi (monorepo)
+
+```
+HotelOS/
+├── backend/         # Python servislari (common/, broker/, services/, dashboard/, tests/)
+├── frontend/        # Next.js paneli (enterprise bosqichlarida)
+├── infra/           # Infratuzilma artefaktlari (kalitlar, konfig)
+├── docker-compose.yml
+├── .env.example     # Barcha sozlamalar; nusxasini .env qiling
+├── .flake8 · pyproject.toml
+└── README.md · CLAUDE.md
+```
+
+> Loyiha to'laqonli korporativ PMS sari bosqichma-bosqich kengaymoqda
+> (Postgres, Redis, Auth/RBAC, API Gateway, Next.js, video va h.k.). Hozirgi
+> bosqichda **P0 poydevor** o'rnatildi: monorepo + Postgres/Redis infratuzilmasi
+> + sozlama poydevori (`backend/common/config.py`, `db.py`).
+
 ## O'rnatish
 
 ```bash
+cd backend
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Ishga tushirish
+## Ishga tushirish (mahalliy)
 
 Butun tizimni (broker + 4 servis + dashboard) bitta buyruq bilan ishga tushiring:
 
 ```bash
+cd backend
 python run_all.py
 ```
 
@@ -40,28 +60,32 @@ Operatsiyalar paneli: <http://127.0.0.1:8000> (API tokenni kiriting, so'ng ulana
 | Room Service   | 9003  |
 | Maintenance    | 9006  |
 | Dashboard      | 8000  |
+| Postgres       | 5435 → 5432 (ichkarida) |
+| Redis          | 6379  |
 
-### Docker bilan ishga tushirish
+### Docker bilan ishga tushirish (tavsiya etiladi)
 
-Butun tizim Docker'da — har bir komponent (broker + 4 servis + dashboard)
-alohida konteynerda, `docker-compose` bilan bog'langan holda ishlaydi:
+Butun tizim — infratuzilma (Postgres, Redis) + broker + 4 servis + dashboard —
+bitta buyruq bilan. Real API kalit shart emas (kalitsiz integratsiyalar mock
+rejimda):
 
 ```bash
+cp .env.example .env      # bir marta
 docker compose up --build
 ```
 
-Hammasi bitta `hotelos:latest` image'dan quriladi (har konteyner boshqa buyruq
-bilan ishlaydi). Servislar brokerga `broker` xost nomi orqali ulanadi
-(`HOTELOS_BROKER_HOST` env-o'zgaruvchisi) va faqat broker "healthy" bo'lgach
-ishga tushadi. Panel xuddi shunday <http://127.0.0.1:8000> da ochiladi.
+Backend servislari bitta `hotelos-backend:latest` image'dan quriladi (`./backend`
+konteksti). Servislar brokerga `broker`, ma'lumotlar bazasiga `postgres:5432`
+xost nomlari orqali ulanadi va faqat bog'liqliklar "healthy" bo'lgach ishga
+tushadi. Panel <http://127.0.0.1:8000> da ochiladi.
 
-To'xtatish: `docker compose down`. Dockerlangan stack ustida testlarni ishga
-tushirish ham mumkin (portlar xostga ochilgan):
+To'xtatish: `docker compose down` (`-v` bilan ma'lumotlar bazasi ham o'chadi).
+Dockerlangan stack ustida testlar (portlar xostga ochilgan):
 
 ```bash
-docker compose up -d --build      # fonda ko'tarish
-python tests/scenarios.py         # TS-01…TS-08 (8/8 PASS)
-docker compose down               # to'xtatish
+docker compose up -d --build           # fonda ko'tarish
+cd backend && python tests/scenarios.py  # TS-01…TS-08 (8/8 PASS)
+docker compose down                    # to'xtatish
 ```
 
 > Eslatma: broker manzili `common/constants.py` da `HOTELOS_BROKER_HOST`
@@ -77,10 +101,11 @@ orqali muloqot qiladi.
 
 ## Testlar
 
-Tizim ishga tushgandan so'ng (`python run_all.py`), boshqa terminalda TS-01…TS-08
+Tizim ishga tushgandan so'ng, boshqa terminalda `backend/` ichidan TS-01…TS-08
 qabul stsenariylarini avtomatik haydovchini ishga tushiring:
 
 ```bash
+cd backend
 python tests/scenarios.py
 ```
 
