@@ -20,7 +20,8 @@ x-app: &app
       condition: service_healthy
   restart: unless-stopped
 
-# Domain services need the broker AND a migrated+seeded database.
+# Domain services need the broker, a migrated+seeded database, and (for
+# fine-grained RBAC) the JWT public key that Auth generates on startup.
 x-app-db: &app-db
   <<: *app
   depends_on:
@@ -30,6 +31,10 @@ x-app-db: &app-db
       condition: service_healthy
     seeder:
       condition: service_completed_successfully
+    auth:
+      condition: service_healthy
+  volumes:
+    - ./infra/keys:/app/infra/keys:ro
 
 services:
   # ---- infrastructure ----------------------------------------------------

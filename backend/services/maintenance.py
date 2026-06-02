@@ -11,7 +11,7 @@ resolve, the technician is freed and the next waiting issue is dispatched. Run::
 import uuid
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -30,6 +30,7 @@ from common.constants import (
 from common.db_sync import SessionLocal
 from common.errors import NotFoundError, ValidationError
 from common.logging_config import get_logger
+from common.rbac import require_permission
 from common.rest import install_exception_handlers
 from common.validation import validate_room_no, validate_urgency
 from domain.models import MaintenanceRequest, Technician
@@ -202,19 +203,19 @@ def _dispatch_view(issue, assignment):
 
 
 @app.post("/report")
-def report(request: ReportRequest):
+def report(request: ReportRequest, _=Depends(require_permission("maintenance:create"))):
     """Report a maintenance issue; assign a technician if one is free."""
     return {"ok": True, **_dispatch_view(*service.report(request.room_no, request.urgency))}
 
 
 @app.post("/resolve/{issue_id}")
-def resolve(issue_id: str):
+def resolve(issue_id: str, _=Depends(require_permission("maintenance:update"))):
     """Resolve an assigned issue and dispatch the next waiting one."""
     return {"ok": True, **_dispatch_view(*service.resolve(issue_id))}
 
 
 @app.get("/issues")
-def issues():
+def issues(_=Depends(require_permission("maintenance:view"))):
     """Return the open issues ordered by priority."""
     return {"ok": True, "issues": service.issues_snapshot()}
 

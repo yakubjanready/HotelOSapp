@@ -12,7 +12,7 @@ import datetime as dt
 import threading
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from sqlalchemy import select
 
 from common.broker_client import BrokerClient
@@ -28,6 +28,7 @@ from common.constants import (
 from common.db_sync import SessionLocal
 from common.errors import ValidationError
 from common.logging_config import get_logger
+from common.rbac import require_permission
 from common.rest import install_exception_handlers
 from common.validation import validate_room_no
 from domain.models import HousekeepingTask
@@ -147,13 +148,13 @@ def _startup():
 
 
 @app.post("/clean/{room_no}")
-def clean(room_no: int):
+def clean(room_no: int, _=Depends(require_permission("housekeeping:update"))):
     """Start cleaning a queued room (publishes CLEANING, then CLEAN)."""
     return {"ok": True, "room_no": service.clean(room_no), "status": ROOM_CLEANING}
 
 
 @app.get("/queue")
-def queue():
+def queue(_=Depends(require_permission("housekeeping:view"))):
     """Return the current cleaning queue."""
     return {"ok": True, "queue": service.queue_snapshot()}
 

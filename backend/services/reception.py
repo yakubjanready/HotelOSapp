@@ -20,7 +20,7 @@ import datetime as dt
 from typing import List, Optional
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -43,6 +43,7 @@ from common.constants import (
 from common.db_sync import SessionLocal
 from common.errors import NotFoundError, RoomNotAvailableError, ValidationError
 from common.logging_config import get_logger
+from common.rbac import require_permission
 from common.rest import install_exception_handlers
 from common.validation import validate_guest_name, validate_room_no
 from domain.models import Charge, Guest, Reservation, Room, RoomType
@@ -342,20 +343,24 @@ def _startup():
 
 
 @app.post("/checkin")
-def checkin(request: CheckinRequest):
+def checkin(request: CheckinRequest, _=Depends(require_permission("frontdesk:create"))):
     """Validate the request, assign a room, and return the assignment."""
     return {"ok": True, **service.assign_room(request)}
 
 
 @app.post("/checkout/{room_no}")
-def checkout(room_no: int, request: Optional[CheckoutRequest] = None):
+def checkout(
+    room_no: int,
+    request: Optional[CheckoutRequest] = None,
+    _=Depends(require_permission("frontdesk:update")),
+):
     """Compute and return the bill for ``room_no``, then free the room."""
     extras = request.extras if request else []
     return {"ok": True, "bill": service.calculate_bill(room_no, extras)}
 
 
 @app.get("/rooms")
-def rooms():
+def rooms(_=Depends(require_permission("frontdesk:view"))):
     """Return the current inventory snapshot."""
     return {"ok": True, "rooms": service.rooms_snapshot()}
 

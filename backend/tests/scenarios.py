@@ -17,6 +17,7 @@ import urllib.error
 import urllib.request
 
 from common.constants import (
+    AUTH_SERVICE_PORT,
     HOUSEKEEPING_SERVICE_PORT,
     MAINTENANCE_SERVICE_PORT,
     RESERVATION_SERVICE_PORT,
@@ -24,28 +25,42 @@ from common.constants import (
 )
 
 _HOST = "127.0.0.1"
+AUTH = f"http://{_HOST}:{AUTH_SERVICE_PORT}"
 RECEPTION = f"http://{_HOST}:{RESERVATION_SERVICE_PORT}"
 HOUSEKEEPING = f"http://{_HOST}:{HOUSEKEEPING_SERVICE_PORT}"
 ROOMSERVICE = f"http://{_HOST}:{ROOMSERVICE_SERVICE_PORT}"
 MAINTENANCE = f"http://{_HOST}:{MAINTENANCE_SERVICE_PORT}"
 
 _PASS, _FAIL = [], []
+_TOKEN = None  # JWT access token attached to every request once logged in
 
 
 # ---------------------------------------------------------------------------
 # Tiny HTTP helper (standard library only)
 # ---------------------------------------------------------------------------
 def request(method, url, body=None):
-    """Send an HTTP request and return ``(status_code, parsed_json)``."""
+    """Send an HTTP request (with the auth token if set) and return (status, json)."""
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(
-        url, data=data, method=method, headers={"Content-Type": "application/json"}
-    )
+    headers = {"Content-Type": "application/json"}
+    if _TOKEN:
+        headers["Authorization"] = f"Bearer {_TOKEN}"
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
             return resp.status, json.loads(resp.read())
     except urllib.error.HTTPError as error:
         return error.code, json.loads(error.read())
+
+
+def login(email="superadmin@hotelos.dev", password="Admin!2026"):
+    """Log in via the auth service and store the access token for later requests."""
+    global _TOKEN
+    _TOKEN = None  # the login endpoint itself is public
+    code, data = request("POST", f"{AUTH}/auth/login", {"email": email, "password": password})
+    if code != 200:
+        raise RuntimeError(f"login failed for {email}: {code} {data}")
+    _TOKEN = data["access_token"]
+    return _TOKEN
 
 
 def checkin(room_type, guest_name, floor_pref=None, proximity_pref=None):
@@ -135,15 +150,23 @@ def poll(predicate, timeout=6.0, interval=0.2):
     return False
 
 
-def wait_for_ready(timeout=30.0):
-    """Block until every service answers its GET endpoint, or give up."""
+def wait_for_ready(timeout=40.0):
+    """Wait for auth, log in (superadmin), then wait for each token-gated service."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:  # auth first (login is needed for the rest)
+        try:
+            if request("GET", f"{AUTH}/health")[0] == 200:
+                break
+        except OSError:
+            pass
+        time.sleep(0.3)
+    login()  # superadmin -> wildcard permissions
     endpoints = [
         f"{RECEPTION}/rooms",
         f"{HOUSEKEEPING}/queue",
         f"{ROOMSERVICE}/orders",
         f"{MAINTENANCE}/issues",
     ]
-    deadline = time.time() + timeout
     for url in endpoints:
         while time.time() < deadline:
             try:
@@ -310,8 +333,26 @@ def ts08_invalid_room():
     )
 
 
+def ts09_rbac():
+    """TS-09: fine-grained RBAC — a housekeeper is denied reception, allowed housekeeping."""
+    header("TS-09", "Fine-grained RBAC: housekeeper denied reception, allowed housekeeping")
+    login("cleaner@hotelos.dev", "Cleaner!2026")  # role: housekeeper
+    denied, _ = checkin("single", "RBAC Probe")  # needs frontdesk:create
+    allowed, _ = request("GET", f"{HOUSEKEEPING}/queue")  # needs housekeeping:view
+    login()  # restore superadmin
+    print(
+        f"  housekeeper -> reception checkin: {denied} (expect 403), "
+        f"housekeeping queue: {allowed} (expect 200)"
+    )
+    check(
+        "TS-09",
+        denied == 403 and allowed == 200,
+        "housekeeper blocked from reception, allowed in housekeeping",
+    )
+
+
 def main():
-    """Run TS-01 … TS-08 in order and print a final summary."""
+    """Run TS-01 … TS-09 in order and print a final summary."""
     print("Waiting for the HotelOS stack to become ready ...")
     wait_for_ready()
     print("Stack ready. Running scenarios.\n")
@@ -324,6 +365,7 @@ def main():
     ts06_concurrent_checkin()
     ts07_no_availability()
     ts08_invalid_room()
+    ts09_rbac()
 
     print("\n" + "=" * 72)
     print(f"SUMMARY: {len(_PASS)} passed, {len(_FAIL)} failed")

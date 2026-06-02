@@ -13,7 +13,7 @@ from collections import Counter
 from typing import List
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -31,6 +31,7 @@ from common.constants import (
 from common.db_sync import SessionLocal
 from common.errors import NotFoundError, ValidationError
 from common.logging_config import get_logger
+from common.rbac import require_permission
 from common.rest import install_exception_handlers
 from common.validation import validate_room_no
 from domain.models import MenuItem, Order, OrderItem
@@ -183,19 +184,19 @@ def _startup():
 
 
 @app.post("/order")
-def create_order(request: OrderRequest):
+def create_order(request: OrderRequest, _=Depends(require_permission("roomservice:create"))):
     """Place a new room-service order and return it."""
     return {"ok": True, "order": service.create_order(request.room_no, request.items)}
 
 
 @app.post("/order/{order_id}/advance")
-def advance_order(order_id: str):
+def advance_order(order_id: str, _=Depends(require_permission("roomservice:update"))):
     """Advance an order to its next lifecycle state."""
     return {"ok": True, "order": service.advance(order_id)}
 
 
 @app.get("/orders")
-def orders():
+def orders(_=Depends(require_permission("roomservice:view"))):
     """Return all current orders and their statuses."""
     return {"ok": True, "orders": service.orders_snapshot()}
 
