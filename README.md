@@ -54,6 +54,8 @@ Operatsiyalar paneli: <http://127.0.0.1:8000> (API tokenni kiriting, so'ng ulana
 
 | Komponent      | Port  |
 |----------------|-------|
+| API Gateway (BFF) | 8080 |
+| Auth           | 8001  |
 | Broker         | 9000  |
 | Reception      | 9001  |
 | Housekeeping   | 9002  |
@@ -62,6 +64,28 @@ Operatsiyalar paneli: <http://127.0.0.1:8000> (API tokenni kiriting, so'ng ulana
 | Dashboard      | 8000  |
 | Postgres       | 5435 → 5432 (ichkarida) |
 | Redis          | 6379  |
+
+### Auth va API Gateway (P0)
+
+Brauzer/tashqi mijozlar uchun yagona kirish — **API Gateway** (`:8080`). U JWT
+(RS256) access tokenni public key bilan tekshiradi va so'rovni tegishli servisga
+proxy qiladi. `/auth/login` va `/auth/refresh` ochiq; qolgan yo'llar token talab
+qiladi. Misol:
+
+```bash
+# 1) Login (token oling)
+TOKEN=$(curl -s localhost:8080/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"reception@hotelos.dev","password":"Reception!2026"}' \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+
+# 2) Himoyalangan yo'l (gateway orqali)
+curl -s localhost:8080/reception/rooms -H "Authorization: Bearer $TOKEN"
+```
+
+Demo hisoblar (faqat dev): `superadmin@hotelos.dev / Admin!2026`,
+`manager@hotelos.dev / Manager!2026`, `reception@hotelos.dev / Reception!2026`,
+… (jami 10 rol; to'liq ro'yxat `backend/auth/seed.py` da).
 
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 

@@ -90,6 +90,32 @@ services:
       timeout: 3s
       retries: 20
 
+  # ---- API gateway (BFF; single browser entry, JWT + proxy) --------------
+  gateway:
+    <<: *app
+    command: python -m gateway.main
+    ports:
+      - "8080:8080"
+    depends_on:
+      auth:
+        condition: service_healthy
+      reception:
+        condition: service_started
+      housekeeping:
+        condition: service_started
+      room-service:
+        condition: service_started
+      maintenance:
+        condition: service_started
+    volumes:
+      - ./infra/keys:/app/infra/keys:ro
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2).status==200 else 1)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   # ---- domain services ---------------------------------------------------
   reception:
     <<: *app
