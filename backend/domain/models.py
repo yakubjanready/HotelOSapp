@@ -182,6 +182,40 @@ class MaintenanceRequest(Base):
 
 
 # ---------------------------------------------------------------------------
+# Concierge-owned: concierge_requests
+# ---------------------------------------------------------------------------
+class ConciergeRequest(Base):
+    """A guest service request (spa, restaurant, transport, wake-up, …)."""
+
+    __tablename__ = "concierge_requests"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    room_no: Mapped[int] = mapped_column(Integer, index=True)
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    details: Mapped[str] = mapped_column(String(280), default="")
+    status: Mapped[str] = mapped_column(String(20), default="requested", index=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Notifications-owned: notifications
+# ---------------------------------------------------------------------------
+class Notification(Base):
+    """An outbound notification (email/SMS/in-app) and its delivery status."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    channel: Mapped[str] = mapped_column(String(10))  # email / sms / inapp
+    recipient: Mapped[str] = mapped_column(String(160))
+    subject: Mapped[str] = mapped_column(String(160), default="")
+    body: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(20))  # sent / failed
+    provider: Mapped[str] = mapped_column(String(20))  # sendgrid / twilio / mock
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------------------
 # Housekeeping-owned: housekeeping_tasks
 # ---------------------------------------------------------------------------
 class HousekeepingTask(Base):

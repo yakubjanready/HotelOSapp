@@ -43,6 +43,8 @@ from common.constants import (
     ROOM_CLEANING,
     ROOM_DIRTY,
     ROOM_OCCUPIED,
+    TOPIC_CONCIERGE_REQUESTED,
+    TOPIC_CONCIERGE_UPDATED,
     TOPIC_GUEST_CHECKED_IN,
     TOPIC_MAINTENANCE_ASSIGNED,
     TOPIC_MAINTENANCE_REPORTED,
@@ -76,6 +78,7 @@ class DashboardState:
         self._rooms = {}  # room_no -> room view
         self._orders = {}  # order_id -> order view
         self._issues = {}  # issue_id -> issue view
+        self._concierge = {}  # request_id -> concierge request view
         self._guests = {}  # room_no -> guest record (internal; holds full_name)
         self._load_initial_rooms()
         self._handlers = {
@@ -87,6 +90,8 @@ class DashboardState:
             TOPIC_MAINTENANCE_REPORTED: self._on_issue_reported,
             TOPIC_MAINTENANCE_ASSIGNED: self._on_issue_assigned,
             TOPIC_MAINTENANCE_RESOLVED: self._on_issue_resolved,
+            TOPIC_CONCIERGE_REQUESTED: self._on_concierge,
+            TOPIC_CONCIERGE_UPDATED: self._on_concierge,
         }
 
     def _load_initial_rooms(self):
@@ -136,11 +141,13 @@ class DashboardState:
                 self._issue_out(issue)
                 for issue in sorted(self._issues.values(), key=lambda i: i.get("priority", 99))
             ]
+            concierge = [dict(req) for req in self._concierge.values()]
             return {
                 "rooms": rooms,
                 "orders": orders,
                 "issues": issues,
-                "stats": self._compute_stats(rooms, orders, issues),
+                "concierge": concierge,
+                "stats": self._compute_stats(rooms, orders, issues, concierge),
             }
 
     def _room_out(self, room):
@@ -177,7 +184,7 @@ class DashboardState:
             "technician": issue["technician"],
         }
 
-    def _compute_stats(self, rooms, orders, issues):
+    def _compute_stats(self, rooms, orders, issues, concierge):
         """Aggregate the headline counts shown on the dashboard stat cards."""
         return {
             "total_rooms": len(rooms),
@@ -188,6 +195,7 @@ class DashboardState:
             ),
             "open_issues": len(issues),
             "active_orders": len(orders),
+            "concierge_open": len(concierge),
         }
 
     # -- event handlers (the lock is held by apply()) -----------------------
@@ -265,6 +273,20 @@ class DashboardState:
     def _on_issue_resolved(self, payload):
         """Drop a resolved issue (no longer open)."""
         self._issues.pop(payload.get("issue_id"), None)
+
+    def _on_concierge(self, payload):
+        """Track a concierge request; drop it once done."""
+        request_id = payload.get("request_id")
+        if payload.get("status") == "done":
+            self._concierge.pop(request_id, None)
+            return
+        self._concierge[request_id] = {
+            "request_id": request_id,
+            "room_no": payload.get("room_no"),
+            "kind": payload.get("kind"),
+            "status": payload.get("status"),
+            "details": payload.get("details", ""),
+        }
 
 
 class ConnectionManager:

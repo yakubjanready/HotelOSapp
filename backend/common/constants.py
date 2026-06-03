@@ -212,12 +212,21 @@ TOPIC_MAINTENANCE_REPORTED = "maintenance.reported"
 TOPIC_MAINTENANCE_ASSIGNED = "maintenance.assigned"
 TOPIC_MAINTENANCE_RESOLVED = "maintenance.resolved"
 TOPIC_PAYMENT_RECORDED = "payment.recorded"
+TOPIC_CONCIERGE_REQUESTED = "concierge.requested"
+TOPIC_CONCIERGE_UPDATED = "concierge.updated"
 
 # ---------------------------------------------------------------------------
 # Billing
 # ---------------------------------------------------------------------------
 TAX_RATE = 0.10  # 10% tax applied to the (discounted) folio subtotal
 CURRENCY = "usd"
+
+# ---------------------------------------------------------------------------
+# Concierge
+# ---------------------------------------------------------------------------
+CONCIERGE_SERVICE_PORT = 9200
+CONCIERGE_KINDS = ("spa", "restaurant", "transport", "wakeup", "other")
+CONCIERGE_STATES = ("requested", "in_progress", "done")
 
 # ---------------------------------------------------------------------------
 # Room-assignment preferences

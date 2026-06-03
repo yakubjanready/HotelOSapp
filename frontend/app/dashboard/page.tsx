@@ -11,6 +11,7 @@ import LangSwitcher from "@/components/LangSwitcher";
 import CheckinForm from "@/components/CheckinForm";
 import OrderForm from "@/components/OrderForm";
 import ReportForm from "@/components/ReportForm";
+import ConciergeForm from "@/components/ConciergeForm";
 import FolioModal from "@/components/FolioModal";
 
 type Room = {
@@ -30,8 +31,21 @@ type Issue = {
   status: string;
   technician: string | null;
 };
+type Concierge = {
+  request_id: string;
+  room_no: number;
+  kind: string;
+  status: string;
+  details: string;
+};
 type Stats = Record<string, number>;
-type State = { rooms: Room[]; orders: Order[]; issues: Issue[]; stats: Stats };
+type State = {
+  rooms: Room[];
+  orders: Order[];
+  issues: Issue[];
+  concierge: Concierge[];
+  stats: Stats;
+};
 
 const STATUS_STYLE: Record<string, string> = {
   clean: "border-l-emerald-500",
@@ -99,7 +113,8 @@ export default function DashboardPage() {
   const canRooms = can("frontdesk:view") || can("housekeeping:view");
   const canOrders = can("roomservice:view");
   const canIssues = can("maintenance:view");
-  const anyPanel = canRooms || canOrders || canIssues;
+  const canConcierge = can("concierge:view");
+  const anyPanel = canRooms || canOrders || canIssues || canConcierge;
 
   return (
     <main className="min-h-screen">
@@ -259,6 +274,40 @@ export default function DashboardPage() {
             </Section>
           )}
         </div>
+
+        {canConcierge && state && (
+          <Section title={t("concierge")}>
+            {can("concierge:create") && <ConciergeForm />}
+            {(state.concierge ?? []).length === 0 ? (
+              <Empty text={t("no_concierge")} />
+            ) : (
+              <div className="grid md:grid-cols-2 gap-2">
+                {(state.concierge ?? []).map((c) => (
+                  <div key={c.request_id} className="card p-3 flex items-center gap-3 text-sm">
+                    <span className="badge bg-white/10 text-ivory capitalize">{c.kind}</span>
+                    <span className="font-mono text-xs bg-onyx px-2 py-0.5 rounded">
+                      #{c.room_no}
+                    </span>
+                    <span className="flex-1 truncate text-muted">{c.details || "—"}</span>
+                    <span className="badge bg-blue-500/20 text-blue-300">
+                      {c.status.replace("_", " ")}
+                    </span>
+                    {c.status !== "done" && can("concierge:update") && (
+                      <button
+                        className={ACTION_BTN}
+                        onClick={() =>
+                          act(`/concierge/request/${c.request_id}/advance`, null, t("act_advance"))
+                        }
+                      >
+                        {t("act_advance")}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
+        )}
       </div>
 
       {folioRoom !== null && (

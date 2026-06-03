@@ -138,6 +138,8 @@ services:
         condition: service_started
       billing:
         condition: service_started
+      concierge:
+        condition: service_started
     volumes:
       - ./infra/keys:/app/infra/keys:ro
     healthcheck:
@@ -177,6 +179,17 @@ services:
     command: python -m services.billing
     ports:
       - "9004:9004"
+
+  concierge:
+    <<: *app-db
+    command: python -m services.concierge
+    ports:
+      - "9200:9200"
+
+  # ---- notifications worker (no HTTP; consumes events) -------------------
+  notifications:
+    <<: *app-db
+    command: python -m services.notifications
 
   dashboard:
     <<: *app-db
