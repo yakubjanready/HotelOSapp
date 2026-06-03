@@ -48,6 +48,7 @@ ROUTES = {
     "shifts": ("http://admin:9300", False),
     "leaderboard": ("http://admin:9300", False),
     "warnings": ("http://admin:9300", False),
+    "staff": ("http://admin:9300", False),
     "video": ("http://video:9100", False),
     "media": ("http://media:9400", False),
 }

@@ -483,6 +483,59 @@ class ReceptionService:
             }
             return [self._room_view(room, occupants.get(room.room_no)) for room in rooms]
 
+    def guests_list(self):
+        """Return a directory of guests with their current room (if checked in)."""
+        with SessionLocal() as session:
+            in_house = {
+                r.guest_id: r.room_no
+                for r in session.scalars(
+                    select(Reservation).where(Reservation.status == _IN_HOUSE)
+                ).all()
+            }
+            guests = session.scalars(select(Guest).order_by(Guest.created_at.desc())).all()
+            return [
+                {
+                    "id": str(g.id),
+                    "name": g.full_name,
+                    "email": g.email,
+                    "phone": g.phone,
+                    "current_room": in_house.get(g.id),
+                    "in_house": g.id in in_house,
+                }
+                for g in guests
+            ]
+
+    def reservations_list(self, limit=200):
+        """Return recent bookings (guest, room, dates, status); no sensitive rates."""
+        with SessionLocal() as session:
+            rows = session.execute(
+                select(
+                    Reservation.id,
+                    Guest.full_name,
+                    Reservation.room_no,
+                    Room.room_type_code,
+                    Reservation.check_in,
+                    Reservation.check_out,
+                    Reservation.status,
+                )
+                .join(Guest, Guest.id == Reservation.guest_id)
+                .join(Room, Room.room_no == Reservation.room_no)
+                .order_by(Reservation.created_at.desc())
+                .limit(limit)
+            ).all()
+            return [
+                {
+                    "id": str(rid),
+                    "guest_name": name,
+                    "room_no": room_no,
+                    "room_type": room_type,
+                    "check_in": check_in.isoformat() if check_in else None,
+                    "check_out": check_out.isoformat() if check_out else None,
+                    "status": status,
+                }
+                for rid, name, room_no, room_type, check_in, check_out, status in rows
+            ]
+
     def _room_view(self, room, guest_id):
         """Return one room as a plain dict for REST responses."""
         cleaned = room.last_cleaned_at.isoformat() if room.last_cleaned_at else None
@@ -590,6 +643,18 @@ def my_stay(claims=Depends(require_permission("reservations:view"))):
 def rooms(_=Depends(require_permission("frontdesk:view"))):
     """Return the current inventory snapshot."""
     return {"ok": True, "rooms": service.rooms_snapshot()}
+
+
+@app.get("/guests")
+def guests(_=Depends(require_permission("frontdesk:view"))):
+    """Return the guest directory (name, contact, current room)."""
+    return {"ok": True, "guests": service.guests_list()}
+
+
+@app.get("/reservations")
+def reservations(_=Depends(require_permission("frontdesk:view"))):
+    """Return recent bookings."""
+    return {"ok": True, "reservations": service.reservations_list()}
 
 
 def main():

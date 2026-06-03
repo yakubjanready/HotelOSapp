@@ -35,7 +35,7 @@ from domain.models import (
     StaffShift,
     StaffWarning,
 )
-from domain.reference import staff_identity
+from domain.reference import staff_directory, staff_identity
 
 
 def _now():
@@ -407,6 +407,12 @@ def shifts(_=Depends(require_permission("attendance:view"))):
 def leaderboard(_=Depends(require_permission("attendance:view"))):
     """Return the staff activity leaderboard."""
     return {"ok": True, "leaderboard": service.leaderboard()}
+
+
+@app.get("/staff")
+def staff(_=Depends(require_permission("attendance:view"))):
+    """Return a read-only staff directory (name, role, status)."""
+    return {"ok": True, "staff": staff_directory()}
 
 
 @app.get("/reports/stats")

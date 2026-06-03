@@ -179,6 +179,16 @@ endpoint yo'q, `housekeeping:update` manager'da yo'q, `photos:delete` taqiqlanga
 Frontendda: dashboard header'da clock tugmasi, Admin → "Team" tabida reyting +
 davomat + ogohlantirishlar (warn tugmasi).
 
+**Boshqaruv konsoli (Admin).** Toza, taxsiz, responsive UI — bo'limlar tab'larda:
+**Hisobot** (KPI kartalar + **recharts** grafiklar: mijoz oqimi area-chart,
+bandlik donut, ADR·RevPAR bar), **Faollik doskasi**, **Davomat/Reyting**,
+**Xodimlar** (`GET /staff`), **Mijozlar** (`GET /reception/guests`), **Xonalar**
+(`GET /reception/rooms`), **Bronlar** (`GET /reception/reservations`) — barchasi
+qidiruv + filtrli shadcn jadvallar (`DataTable`). Super-admin'da qo'shimcha
+**Users CRUD**, **Settings**, **Audit**. Konsolga faqat manager/super-admin
+kiradi; manager hammasini **read-only** ko'radi + ogohlantirish beradi, lekin
+xodim ishini/fotosini o'zgartira olmaydi (immutability).
+
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 
 Butun tizim — infratuzilma (Postgres, Redis) + broker + 4 servis + dashboard —

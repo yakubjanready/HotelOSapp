@@ -16,6 +16,10 @@ import {
   UsersRound,
   Activity as ActivityIcon,
   Trophy,
+  Contact,
+  BedDouble as BedIcon,
+  CalendarCheck,
+  IdCard,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -40,6 +44,8 @@ import { Stagger, StaggerItem, CountUp } from "@/components/ui/motion";
 import UserManager from "@/components/UserManager";
 import StaffActivityBoard from "@/components/StaffActivityBoard";
 import TeamPanel from "@/components/TeamPanel";
+import ReportsCharts from "@/components/ReportsCharts";
+import { StaffList, GuestList, RoomList, BookingList } from "@/components/ConsoleLists";
 import { cn } from "@/lib/utils";
 
 type Summary = Record<string, number>;
@@ -68,8 +74,10 @@ export default function AdminPage() {
   const canSettings = can("settings:view");
   const canUsers = can("users:view");
   const canTeam = can("attendance:view");
+  const canOps = can("frontdesk:view");
 
   useEffect(() => {
+    // Console access is for managers/admins; canOps only gates the ops tabs inside.
     if (ready && !user) router.replace("/");
     if (ready && user && !(canReports || canAudit || canSettings || canUsers || canTeam))
       router.replace("/dashboard");
@@ -102,6 +110,10 @@ export default function AdminPage() {
     canReports && { value: "reports", label: t("rooms"), icon: BarChart3 },
     canReports && { value: "activity", label: t("activity"), icon: ActivityIcon },
     canTeam && { value: "team", label: t("team"), icon: Trophy },
+    canTeam && { value: "staff", label: t("staff_list"), icon: IdCard },
+    canOps && { value: "guests", label: t("guests_list"), icon: Contact },
+    canOps && { value: "rooms", label: t("rooms"), icon: BedIcon },
+    canOps && { value: "bookings", label: t("bookings"), icon: CalendarCheck },
     canUsers && { value: "users", label: t("users"), icon: UsersRound },
     canSettings && { value: "settings", label: t("settings_title"), icon: Settings2 },
     canAudit && { value: "audit", label: t("audit_log"), icon: ScrollText },
@@ -126,7 +138,7 @@ export default function AdminPage() {
       <div className="mx-auto max-w-6xl space-y-6 p-6">
         {tabs.length > 0 && (
           <Tabs defaultValue={tabs[0].value}>
-            <TabsList>
+            <TabsList className="flex h-auto flex-wrap justify-start gap-1">
               {tabs.map((tab) => (
                 <TabsTrigger key={tab.value} value={tab.value}>
                   <tab.icon />
@@ -163,34 +175,10 @@ export default function AdminPage() {
                   </Stagger>
                 )}
 
-                {flow.length > 0 && (
-                  <Card className="mt-4 overflow-hidden p-0">
-                    <div className="border-b border-border p-4 text-sm font-medium">
-                      {t("flow_title")}
-                    </div>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>{t("rcpt_checkin").replace("-in", "")}</TableHead>
-                          <TableHead>{t("arrivals")}</TableHead>
-                          <TableHead>{t("departures")}</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {flow.map((d) => (
-                          <TableRow key={d.date}>
-                            <TableCell className="text-muted-foreground">{d.date}</TableCell>
-                            <TableCell>
-                              <Badge variant="success">+{d.arrivals}</Badge>
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant="info">−{d.departures}</Badge>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </Card>
+                {summary && flow.length > 0 && (
+                  <div className="mt-4">
+                    <ReportsCharts flow={flow} summary={summary} />
+                  </div>
                 )}
               </TabsContent>
             )}
@@ -204,6 +192,30 @@ export default function AdminPage() {
             {canTeam && (
               <TabsContent value="team">
                 <TeamPanel />
+              </TabsContent>
+            )}
+
+            {canTeam && (
+              <TabsContent value="staff">
+                <StaffList />
+              </TabsContent>
+            )}
+
+            {canOps && (
+              <TabsContent value="guests">
+                <GuestList />
+              </TabsContent>
+            )}
+
+            {canOps && (
+              <TabsContent value="rooms">
+                <RoomList />
+              </TabsContent>
+            )}
+
+            {canOps && (
+              <TabsContent value="bookings">
+                <BookingList />
               </TabsContent>
             )}
 

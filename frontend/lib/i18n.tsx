@@ -191,6 +191,11 @@ const DICT: Record<string, Record<Lang, string>> = {
   arrivals: { en: "Arrivals", uz: "Kelganlar", ru: "Прибытия" },
   departures: { en: "Departures", uz: "Ketganlar", ru: "Выезды" },
   flow_title: { en: "Guest flow (7 days)", uz: "Mijoz oqimi (7 kun)", ru: "Поток гостей (7 дней)" },
+  phone: { en: "Phone", uz: "Telefon", ru: "Телефон" },
+  no_results: { en: "No results", uz: "Natija yo'q", ru: "Нет результатов" },
+  bookings: { en: "Bookings", uz: "Bronlar", ru: "Брони" },
+  staff_list: { en: "Staff", uz: "Xodimlar", ru: "Сотрудники" },
+  guests_list: { en: "Guests", uz: "Mijozlar", ru: "Гости" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };

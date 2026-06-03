@@ -50,6 +50,30 @@ def active_cleaning_tasks():
         ]
 
 
+def staff_directory():
+    """Return a read-only directory of all staff users (no guests)."""
+    from auth.models import Role, User  # local import: avoids a hard auth dependency
+
+    with SessionLocal() as session:
+        rows = session.execute(
+            select(User.id, User.full_name, User.email, Role.name, Role.label, User.is_active)
+            .join(Role, Role.id == User.role_id)
+            .where(Role.name != "guest")
+            .order_by(Role.label, User.full_name)
+        ).all()
+    return [
+        {
+            "id": str(uid),
+            "name": name,
+            "email": email,
+            "role": role_name,
+            "role_label": role_label,
+            "is_active": is_active,
+        }
+        for uid, name, email, role_name, role_label, is_active in rows
+    ]
+
+
 def staff_identity(user_id):
     """Return (full_name, role_name, role_label) for a user id, or None."""
     from auth.models import Role, User  # local import: avoids a hard auth dependency
