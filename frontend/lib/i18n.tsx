@@ -164,6 +164,14 @@ const DICT: Record<string, Record<Lang, string>> = {
   overdue: { en: "Overdue", uz: "Muddati o'tgan", ru: "Просрочено" },
   no_my_tasks: { en: "No tasks assigned to you", uz: "Sizga topshiriq yo'q", ru: "Нет задач" },
   no_tasks: { en: "No active cleaning tasks", uz: "Faol topshiriq yo'q", ru: "Нет активных задач" },
+  activity: { en: "Activity", uz: "Faollik", ru: "Активность" },
+  activity_board: { en: "Staff Activity", uz: "Xodimlar faolligi", ru: "Активность персонала" },
+  staff: { en: "Staff", uz: "Xodim", ru: "Сотрудник" },
+  act_action: { en: "Doing", uz: "Amal", ru: "Действие" },
+  act_since: { en: "Since", uz: "Boshlandi", ru: "С" },
+  online: { en: "Online", uz: "Onlayn", ru: "Онлайн" },
+  offline: { en: "Offline", uz: "Oflayn", ru: "Оффлайн" },
+  no_activity: { en: "No staff online", uz: "Onlayn xodim yo'q", ru: "Нет персонала онлайн" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };

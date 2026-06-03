@@ -24,6 +24,8 @@ Run it (after the broker is up)::
 """
 
 import asyncio
+import datetime as dt
+import json
 import threading
 from pathlib import Path
 
@@ -34,11 +36,16 @@ from fastapi.staticfiles import StaticFiles
 
 from common.broker_client import BrokerClient
 from common.constants import (
+    ACTIVITY_TICK_SECONDS,
     BIND_HOST,
     DASHBOARD_SERVICE_PORT,
     ORDER_DELIVERED,
+    PRESENCE_PREFIX,
+    PRESENCE_TTL_SECONDS,
     REQUEST_IN_PROGRESS,
     REQUEST_OPEN,
+    STAFF_MONITOR_PERMISSION,
+    TASK_CLEANING,
     ROOM_CLEAN,
     ROOM_CLEANING,
     ROOM_DIRTY,
@@ -62,12 +69,50 @@ from common.errors import AuthError
 from common.logging_config import get_logger
 from common.rest import install_exception_handlers
 from common.jwt_utils import decode_token
+from common.rbac import WILDCARD
+from common.redis_client import get_redis
 from common.security import require_token
-from domain.reference import active_cleaning_tasks, room_views
+from domain.reference import active_cleaning_tasks, room_views, staff_identity
 
 LOGGER = get_logger(__name__)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+def _iso_now():
+    return dt.datetime.now(dt.timezone.utc).isoformat()
+
+
+def _activity_row(record, online, action, task):
+    """Build an activity-board row for a staff member working on ``task``."""
+    return {
+        "user_id": record.get("user_id"),
+        "name": record.get("name"),
+        "role": record.get("role"),
+        "role_label": record.get("role_label") or record.get("role"),
+        "online": online,
+        "action": action,
+        "room_no": task.get("room_no"),
+        "since": task.get("started_at"),
+        "deadline": task.get("deadline"),
+        "overdue": task.get("overdue", False),
+    }
+
+
+def _idle_row(record):
+    """Build an activity-board row for an online staff member with no active work."""
+    return {
+        "user_id": record.get("user_id"),
+        "name": record.get("name"),
+        "role": record.get("role"),
+        "role_label": record.get("role_label") or record.get("role"),
+        "online": True,
+        "action": "idle",
+        "room_no": None,
+        "since": record.get("last_seen"),
+        "deadline": None,
+        "overdue": False,
+    }
 
 
 class DashboardState:
@@ -327,34 +372,48 @@ class DashboardState:
 
 
 class ConnectionManager:
-    """Tracks active WebSocket clients and broadcasts snapshots to them.
+    """Tracks active WebSocket clients (with their permissions) and broadcasts.
 
-    All methods run on the asyncio event loop, so the connection set needs no
-    extra locking.
+    All methods run on the asyncio event loop, so the connection map needs no
+    extra locking. Each connection records the caller's permission set so the
+    sensitive staff-activity board can be pushed to admins/managers only.
     """
 
     def __init__(self):
-        self._connections = set()
+        self._connections = {}  # websocket -> set(permissions)
 
-    async def connect(self, websocket):
-        """Accept and register a WebSocket connection."""
+    async def connect(self, websocket, perms):
+        """Accept and register a WebSocket connection with its permissions."""
         await websocket.accept()
-        self._connections.add(websocket)
+        self._connections[websocket] = set(perms or [])
 
     def disconnect(self, websocket):
         """Forget a WebSocket connection."""
-        self._connections.discard(websocket)
+        self._connections.pop(websocket, None)
+
+    @staticmethod
+    def _can_monitor(perms):
+        """Whether a permission set may receive the staff-activity board."""
+        return WILDCARD in perms or STAFF_MONITOR_PERMISSION in perms
 
     async def broadcast(self, message):
         """Send ``message`` to every client, dropping any that fail."""
+        await self._send_to(list(self._connections), message)
+
+    async def broadcast_activity(self, message):
+        """Send ``message`` only to connections allowed to monitor staff."""
+        targets = [ws for ws, perms in self._connections.items() if self._can_monitor(perms)]
+        await self._send_to(targets, message)
+
+    async def _send_to(self, sockets, message):
         dead = []
-        for websocket in list(self._connections):
+        for websocket in sockets:
             try:
                 await websocket.send_json(message)
             except Exception:  # a broken client must not stop the broadcast
                 dead.append(websocket)
         for websocket in dead:
-            self._connections.discard(websocket)
+            self._connections.pop(websocket, None)
 
 
 class DashboardService:
@@ -391,11 +450,118 @@ class DashboardService:
         self._broadcast()
 
     def _broadcast(self):
-        """Schedule an update broadcast on the event loop from the broker thread."""
+        """Schedule a state + activity broadcast on the event loop (from the broker thread)."""
         if self._loop is None:
             return
-        message = {"type": "update", "state": self._state.public_snapshot()}
-        asyncio.run_coroutine_threadsafe(self.manager.broadcast(message), self._loop)
+        asyncio.run_coroutine_threadsafe(self._emit(), self._loop)
+
+    async def _emit(self):
+        """Push the live state to everyone and the staff-activity board to admins."""
+        await self.manager.broadcast({"type": "update", "state": self._state.public_snapshot()})
+        await self._emit_activity()
+
+    async def _emit_activity(self):
+        """Recompute and push the staff-activity board to admin/manager connections."""
+        board = await self.build_activity()
+        await self.manager.broadcast_activity({"type": "activity", "board": board})
+
+    async def run_ticker(self):
+        """Refresh the activity board on a timer so presence/overdue stay live."""
+        while True:
+            await asyncio.sleep(ACTIVITY_TICK_SECONDS)
+            try:
+                await self._emit_activity()
+            except Exception:  # a transient failure must not kill the ticker
+                LOGGER.exception("Activity tick failed")
+
+    # -- presence (Redis) ---------------------------------------------------
+
+    async def presence_touch(self, claims):
+        """Mark a connected staff member online (refreshing their TTL heartbeat)."""
+        uid = claims.get("sub")
+        if not uid:
+            return
+        redis = get_redis()
+        raw = await redis.get(PRESENCE_PREFIX + uid)
+        if raw:
+            record = json.loads(raw)
+            record["last_seen"] = _iso_now()
+        else:
+            ident = staff_identity(uid)
+            record = {
+                "user_id": uid,
+                "name": ident[0] if ident else claims.get("email", "user"),
+                "role": ident[1] if ident else claims.get("role", ""),
+                "role_label": ident[2] if ident else claims.get("role", ""),
+                "last_seen": _iso_now(),
+            }
+        await redis.set(PRESENCE_PREFIX + uid, json.dumps(record), ex=PRESENCE_TTL_SECONDS)
+
+    async def presence_clear(self, claims):
+        """Drop a staff member's presence on disconnect."""
+        uid = claims.get("sub")
+        if uid:
+            await get_redis().delete(PRESENCE_PREFIX + uid)
+
+    # -- activity board -----------------------------------------------------
+
+    async def build_activity(self):
+        """Combine Redis presence with live work (cleaning/repair) into a board."""
+        redis = get_redis()
+        online = {}
+        async for key in redis.scan_iter(match=PRESENCE_PREFIX + "*"):
+            raw = await redis.get(key)
+            if not raw:
+                continue
+            try:
+                record = json.loads(raw)
+            except ValueError:
+                continue
+            online[record["user_id"]] = record
+
+        snap = self._state.public_snapshot()
+        cleaning = {
+            task["assigned_to"]: task
+            for task in snap["tasks"]
+            if task.get("status") == TASK_CLEANING and task.get("assigned_to")
+        }
+        repairs = [i for i in snap["issues"] if i.get("status") == REQUEST_IN_PROGRESS]
+
+        board, seen = [], set()
+        for uid, record in online.items():
+            seen.add(uid)
+            task = cleaning.get(uid)
+            if task:
+                board.append(_activity_row(record, True, "cleaning", task))
+            else:
+                board.append(_idle_row(record))
+        for uid, task in cleaning.items():
+            if uid in seen:  # working, but their heartbeat expired -> show offline
+                continue
+            offline = {
+                "user_id": uid,
+                "name": task.get("assigned_to_name") or "cleaner",
+                "role": "housekeeper",
+                "role_label": "Housekeeper",
+            }
+            board.append(_activity_row(offline, False, "cleaning", task))
+        for issue in repairs:
+            board.append(
+                {
+                    "user_id": None,
+                    "name": issue.get("technician") or "technician",
+                    "role": "technician",
+                    "role_label": "Technician",
+                    "online": True,
+                    "action": "repair",
+                    "room_no": issue.get("room_no"),
+                    "since": None,
+                    "deadline": None,
+                    "overdue": False,
+                }
+            )
+        board.sort(key=lambda row: (row["action"] == "idle", row["name"] or ""))
+        return board
 
 
 # ---------------------------------------------------------------------------
@@ -408,9 +574,10 @@ install_exception_handlers(app)  # global safe error handling for HTTP endpoints
 
 @app.on_event("startup")
 async def _startup():
-    """Capture the event loop and connect the dashboard to the broker."""
+    """Capture the event loop, connect to the broker, and start the activity ticker."""
     dashboard.set_loop(asyncio.get_running_loop())
     dashboard.start()
+    asyncio.create_task(dashboard.run_ticker())
 
 
 @app.get("/")
@@ -419,37 +586,48 @@ def index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
-def _ws_authorized(token):
-    """Accept either a valid JWT access token or the legacy static API token."""
+def _ws_claims(token):
+    """Return the access-token claims, a stub for the legacy token, or None."""
     try:
-        require_token(token)  # legacy static token (back-compat)
-        return True
+        require_token(token)  # legacy static token (back-compat): no identity
+        return {"sub": None, "perms": []}
     except AuthError:
         pass
     try:
-        return decode_token(token).get("type") == "access"
+        claims = decode_token(token)
+        if claims.get("type") == "access":
+            return claims
     except AuthError:
-        return False
+        pass
+    return None
 
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    """Stream live snapshots to an authenticated browser; reject bad tokens."""
+    """Stream live state to a browser; mark the user present; reject bad tokens."""
     token = websocket.query_params.get("token", "")
-    if not _ws_authorized(token):
+    claims = _ws_claims(token)
+    if claims is None:
         LOGGER.warning("Rejected WebSocket connection: invalid token")
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
-    await dashboard.manager.connect(websocket)
+    perms = claims.get("perms", [])
+    await dashboard.manager.connect(websocket, perms)
+    await dashboard.presence_touch(claims)
     try:
         await websocket.send_json(dashboard.snapshot_message())  # full snapshot once
+        if dashboard.manager._can_monitor(set(perms)):
+            await dashboard._emit_activity()  # send the activity board to admins on connect
         while True:
-            await websocket.receive_text()  # keep the connection open
+            await websocket.receive_text()  # client heartbeat keeps presence alive
+            await dashboard.presence_touch(claims)
     except WebSocketDisconnect:
         dashboard.manager.disconnect(websocket)
+        await dashboard.presence_clear(claims)
     except Exception:  # any other failure: log and drop the client safely
         LOGGER.exception("WebSocket client error")
         dashboard.manager.disconnect(websocket)
+        await dashboard.presence_clear(claims)
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

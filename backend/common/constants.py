@@ -275,6 +275,19 @@ HOUSEKEEPER_ROLE_NAME = "housekeeper"
 TOPIC_HOUSEKEEPING_TASK = "housekeeping.task"
 
 # ---------------------------------------------------------------------------
+# Staff presence + live activity board (Redis-backed; admin/manager only)
+# ---------------------------------------------------------------------------
+PRESENCE_PREFIX = "presence:"
+# A presence record expires this many seconds after the last heartbeat, so a
+# crashed/closed client drops offline automatically.
+PRESENCE_TTL_SECONDS = 45
+# How often the activity board is recomputed and pushed to admins.
+ACTIVITY_TICK_SECONDS = 5
+# Only holders of this permission receive the staff activity board
+# (general_manager has it; super_admin via the wildcard). No one else.
+STAFF_MONITOR_PERMISSION = "reports:view"
+
+# ---------------------------------------------------------------------------
 # Guest temporary accounts (issued at check-in, deactivated at check-out)
 # ---------------------------------------------------------------------------
 # A guest logs in with a short login (e.g. "room204"); internally that maps to

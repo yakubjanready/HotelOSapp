@@ -14,6 +14,7 @@ import {
   ScrollText,
   BarChart3,
   UsersRound,
+  Activity as ActivityIcon,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -36,6 +37,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Stagger, StaggerItem, CountUp } from "@/components/ui/motion";
 import UserManager from "@/components/UserManager";
+import StaffActivityBoard from "@/components/StaffActivityBoard";
 import { cn } from "@/lib/utils";
 
 type Summary = Record<string, number>;
@@ -91,6 +93,7 @@ export default function AdminPage() {
 
   const tabs = [
     canReports && { value: "reports", label: t("rooms"), icon: BarChart3 },
+    canReports && { value: "activity", label: t("activity"), icon: ActivityIcon },
     canUsers && { value: "users", label: t("users"), icon: UsersRound },
     canSettings && { value: "settings", label: t("settings_title"), icon: Settings2 },
     canAudit && { value: "audit", label: t("audit_log"), icon: ScrollText },
@@ -151,6 +154,12 @@ export default function AdminPage() {
                     ))}
                   </Stagger>
                 )}
+              </TabsContent>
+            )}
+
+            {canReports && (
+              <TabsContent value="activity">
+                <StaffActivityBoard />
               </TabsContent>
             )}
 

@@ -126,16 +126,22 @@ export default function DashboardPage() {
     if (!token) return;
     let stop = false;
     let retry: ReturnType<typeof setTimeout>;
+    let ping: ReturnType<typeof setInterval>;
     const connect = () => {
       const ws = new WebSocket(`${REALTIME}/ws?token=${encodeURIComponent(token)}`);
       socketRef.current = ws;
-      ws.onopen = () => setOnline(true);
+      ws.onopen = () => {
+        setOnline(true);
+        // Heartbeat keeps this staff member's presence alive on the activity board.
+        ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send("ping"), 20000);
+      };
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data);
         if (msg?.state) setState(msg.state);
       };
       ws.onclose = () => {
         setOnline(false);
+        clearInterval(ping);
         if (!stop) retry = setTimeout(connect, 2000);
       };
     };
@@ -143,6 +149,7 @@ export default function DashboardPage() {
     return () => {
       stop = true;
       clearTimeout(retry);
+      clearInterval(ping);
       socketRef.current?.close();
     };
   }, [token]);

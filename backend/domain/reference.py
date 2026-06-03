@@ -7,6 +7,7 @@ reads here to seed its initial view. Writes still go only through the owner
 """
 
 import datetime as dt
+import uuid
 
 from sqlalchemy import select
 
@@ -47,6 +48,23 @@ def active_cleaning_tasks():
             }
             for t in tasks
         ]
+
+
+def staff_identity(user_id):
+    """Return (full_name, role_name, role_label) for a user id, or None."""
+    from auth.models import Role, User  # local import: avoids a hard auth dependency
+
+    try:
+        key = uuid.UUID(str(user_id))
+    except (ValueError, TypeError):
+        return None
+    with SessionLocal() as session:
+        row = session.execute(
+            select(User.full_name, Role.name, Role.label)
+            .join(Role, Role.id == User.role_id)
+            .where(User.id == key)
+        ).first()
+    return tuple(row) if row else None
 
 
 def room_for_guest_user(user_id):

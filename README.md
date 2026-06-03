@@ -156,6 +156,15 @@ majburiy** (media id tekshiriladi) → status `done`, xona `CLEAN`. 1 soatdan
 oshsa **overdue** (admin `/housekeeping/tasks` da ko'radi). Yozuv va foto
 immutable (tahrirlash/o'chirish endpointi yo'q; `photos:delete` taqiqlangan).
 
+**Real-time xodimlar faollik doskasi.** Har bir ulangan xodim **presence**'i
+Redis'da saqlanadi (`presence:{uid}`, 45s TTL heartbeat — onlayn?, ism, rol,
+oxirgi ko'rinish). Realtime gateway (WS, `:8000`) presence'ni jonli ish bilan
+(housekeeping `cleaning`, maintenance `repair`) birlashtirib **faollik doskasi**
+push qiladi: kim, rol, xona, amal, qachondan beri, deadline/overdue. Doska
+har 5s va har bir hodisada yangilanadi. **Faqat** `reports:view` egalari oladi
+(super-admin wildcard + manager) — boshqa rollar ulanishida bu xabar
+yuborilmaydi. Frontendda Admin → "Activity" tabida jonli jadval.
+
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 
 Butun tizim — infratuzilma (Postgres, Redis) + broker + 4 servis + dashboard —
