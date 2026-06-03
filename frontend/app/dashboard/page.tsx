@@ -37,6 +37,7 @@ import ReportForm from "@/components/ReportForm";
 import ConciergeForm from "@/components/ConciergeForm";
 import MenuManager from "@/components/MenuManager";
 import CleaningTasks, { type CleaningTask } from "@/components/CleaningTasks";
+import ClockWidget from "@/components/ClockWidget";
 import FolioModal from "@/components/FolioModal";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -223,6 +224,7 @@ export default function DashboardPage() {
               </Link>
             </Button>
           )}
+          {can("attendance:create") && <ClockWidget />}
           <ThemeToggle />
           <LangSwitcher />
           <Button

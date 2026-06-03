@@ -271,6 +271,39 @@ class Setting(Base):
     value: Mapped[str] = mapped_column(String(300), default="")
 
 
+class StaffShift(Base):
+    """A staff attendance record: a clock-in, an optional clock-out, and a reason."""
+
+    __tablename__ = "staff_shifts"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    staff_name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[str] = mapped_column(String(50))
+    clock_in: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    clock_out: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+
+
+class StaffWarning(Base):
+    """An append-only warning a manager issues to a staff member."""
+
+    __tablename__ = "staff_warnings"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)  # the warned staff
+    staff_name: Mapped[str] = mapped_column(String(120))
+    issued_by: Mapped[str] = mapped_column(String(64))
+    issued_by_name: Mapped[str] = mapped_column(String(120))
+    message: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+
+
 # ---------------------------------------------------------------------------
 # Media-owned: media_assets (immutable photo evidence)
 # ---------------------------------------------------------------------------

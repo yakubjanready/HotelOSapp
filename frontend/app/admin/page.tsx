@@ -15,6 +15,7 @@ import {
   BarChart3,
   UsersRound,
   Activity as ActivityIcon,
+  Trophy,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -38,6 +39,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Stagger, StaggerItem, CountUp } from "@/components/ui/motion";
 import UserManager from "@/components/UserManager";
 import StaffActivityBoard from "@/components/StaffActivityBoard";
+import TeamPanel from "@/components/TeamPanel";
 import { cn } from "@/lib/utils";
 
 type Summary = Record<string, number>;
@@ -57,6 +59,7 @@ export default function AdminPage() {
   const { t } = useI18n();
   const router = useRouter();
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [flow, setFlow] = useState<{ date: string; arrivals: number; departures: number }[]>([]);
   const [audit, setAudit] = useState<AuditRow[]>([]);
   const [settings, setSettings] = useState<Record<string, string>>({});
 
@@ -64,16 +67,20 @@ export default function AdminPage() {
   const canAudit = can("audit:view");
   const canSettings = can("settings:view");
   const canUsers = can("users:view");
+  const canTeam = can("attendance:view");
 
   useEffect(() => {
     if (ready && !user) router.replace("/");
-    if (ready && user && !(canReports || canAudit || canSettings || canUsers))
+    if (ready && user && !(canReports || canAudit || canSettings || canUsers || canTeam))
       router.replace("/dashboard");
-  }, [ready, user, canReports, canAudit, canSettings, canUsers, router]);
+  }, [ready, user, canReports, canAudit, canSettings, canUsers, canTeam, router]);
 
   useEffect(() => {
     if (!token) return;
-    if (canReports) api("/reports/summary", { token }).then((r) => r.ok && setSummary(r.data.summary));
+    if (canReports) {
+      api("/reports/summary", { token }).then((r) => r.ok && setSummary(r.data.summary));
+      api("/reports/stats?days=7", { token }).then((r) => r.ok && setFlow(r.data.stats.series));
+    }
     if (canAudit) api("/audit", { token }).then((r) => r.ok && setAudit(r.data.audit));
     if (canSettings) api("/settings", { token }).then((r) => r.ok && setSettings(r.data.settings));
   }, [token, canReports, canAudit, canSettings]);
@@ -94,6 +101,7 @@ export default function AdminPage() {
   const tabs = [
     canReports && { value: "reports", label: t("rooms"), icon: BarChart3 },
     canReports && { value: "activity", label: t("activity"), icon: ActivityIcon },
+    canTeam && { value: "team", label: t("team"), icon: Trophy },
     canUsers && { value: "users", label: t("users"), icon: UsersRound },
     canSettings && { value: "settings", label: t("settings_title"), icon: Settings2 },
     canAudit && { value: "audit", label: t("audit_log"), icon: ScrollText },
@@ -154,12 +162,48 @@ export default function AdminPage() {
                     ))}
                   </Stagger>
                 )}
+
+                {flow.length > 0 && (
+                  <Card className="mt-4 overflow-hidden p-0">
+                    <div className="border-b border-border p-4 text-sm font-medium">
+                      {t("flow_title")}
+                    </div>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>{t("rcpt_checkin").replace("-in", "")}</TableHead>
+                          <TableHead>{t("arrivals")}</TableHead>
+                          <TableHead>{t("departures")}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {flow.map((d) => (
+                          <TableRow key={d.date}>
+                            <TableCell className="text-muted-foreground">{d.date}</TableCell>
+                            <TableCell>
+                              <Badge variant="success">+{d.arrivals}</Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="info">−{d.departures}</Badge>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </Card>
+                )}
               </TabsContent>
             )}
 
             {canReports && (
               <TabsContent value="activity">
                 <StaffActivityBoard />
+              </TabsContent>
+            )}
+
+            {canTeam && (
+              <TabsContent value="team">
+                <TeamPanel />
               </TabsContent>
             )}
 

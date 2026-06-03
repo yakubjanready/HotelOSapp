@@ -45,6 +45,9 @@ ROUTES = {
     "reports": ("http://admin:9300", False),
     "audit": ("http://admin:9300", False),
     "settings": ("http://admin:9300", False),
+    "shifts": ("http://admin:9300", False),
+    "leaderboard": ("http://admin:9300", False),
+    "warnings": ("http://admin:9300", False),
     "video": ("http://video:9100", False),
     "media": ("http://media:9400", False),
 }

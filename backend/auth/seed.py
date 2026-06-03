@@ -42,6 +42,8 @@ MODULES = (
     "messaging",
     "photos",
     "work_logs",
+    "attendance",
+    "warnings",
 )
 
 # A module's grantable actions (defaults to every action).
@@ -100,7 +102,8 @@ ROLES = [
         False,
         _MONITOR_VIEWS
         + ["dashboard:view", "reports:view", "audit:view"]
-        + ["notifications:create"],  # warning/alert channel ("ogohlantirish")
+        + ["notifications:create"]  # warning/alert channel ("ogohlantirish")
+        + ["attendance:view", "warnings:create", "warnings:view"],  # team oversight
     ),
     (
         "receptionist",
@@ -247,7 +250,11 @@ async def _seed_roles(session):
             session.add(role)
         role.label = label
         role.is_superuser = is_superuser
-        role.permissions = [perms[c] for c in codes]
+        # Every staff role (not guests, not the wildcard super-admin) can clock in/out.
+        effective = list(codes)
+        if not is_superuser and name != "guest":
+            effective.append("attendance:create")
+        role.permissions = [perms[c] for c in dict.fromkeys(effective)]
     await session.flush()
 
 

@@ -165,6 +165,20 @@ har 5s va har bir hodisada yangilanadi. **Faqat** `reports:view` egalari oladi
 (super-admin wildcard + manager) — boshqa rollar ulanishida bu xabar
 yuborilmaydi. Frontendda Admin → "Activity" tabida jonli jadval.
 
+**Davomat, reyting va ogohlantirishlar.** Xodimlar **clock-in/clock-out**
+qiladi (sabab + vaqt → `staff_shifts`; `POST /shifts/clock-in|clock-out`,
+`attendance:create` — guest'da yo'q). Admin davomatni ko'radi (`GET /shifts`,
+`attendance:view`). **Statistika** (`GET /reports/stats`): sana bo'yicha
+kelgan/ketgan mijozlar, bandlik, daromad. **Leaderboard** (`GET /leaderboard`):
+bajarilgan topshiriqlar soni, o'rtacha bajarish vaqti, o'z vaqtida % — faol
+xodimlar reytingi (housekeeping `done` tasklaridan). **Ogohlantirish**:
+manager yomon ishlagan xodimga `POST /warnings` (`warnings:create`) → append-only
+`staff_warnings` yozuvi + in-app notification. Lekin manager/xodim bajarilgan
+ishni yoki fotoni **o'zgartira/o'chira olmaydi** (immutability: edit/delete
+endpoint yo'q, `housekeeping:update` manager'da yo'q, `photos:delete` taqiqlangan).
+Frontendda: dashboard header'da clock tugmasi, Admin → "Team" tabida reyting +
+davomat + ogohlantirishlar (warn tugmasi).
+
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 
 Butun tizim — infratuzilma (Postgres, Redis) + broker + 4 servis + dashboard —
