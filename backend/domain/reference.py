@@ -6,16 +6,47 @@ reads here to seed its initial view. Writes still go only through the owner
 (reception).
 """
 
+import datetime as dt
+
 from sqlalchemy import select
 
+from common.constants import TASK_ACTIVE_STATES, TASK_CLEANING
 from common.db_sync import SessionLocal
-from domain.models import Guest, Reservation, Room
+from domain.models import Guest, HousekeepingTask, Reservation, Room
 
 
 def room_numbers():
     """Return the set of all valid room numbers."""
     with SessionLocal() as session:
         return set(session.scalars(select(Room.room_no)).all())
+
+
+def active_cleaning_tasks():
+    """Return active cleaning-task views for the dashboard's initial snapshot."""
+    now = dt.datetime.now(dt.timezone.utc)
+    with SessionLocal() as session:
+        tasks = session.scalars(
+            select(HousekeepingTask)
+            .where(HousekeepingTask.status.in_(TASK_ACTIVE_STATES))
+            .order_by(HousekeepingTask.created_at)
+        ).all()
+        return [
+            {
+                "task_id": str(t.id),
+                "room_no": t.room_no,
+                "status": t.status,
+                "assigned_to": t.assigned_to,
+                "assigned_to_name": t.assigned_to_name,
+                "started_at": t.started_at.isoformat() if t.started_at else None,
+                "deadline": t.deadline.isoformat() if t.deadline else None,
+                "completed_at": t.completed_at.isoformat() if t.completed_at else None,
+                "photo_media_id": t.photo_media_id,
+                "overdue": (
+                    t.status == TASK_CLEANING and t.deadline is not None and now > t.deadline
+                ),
+            }
+            for t in tasks
+        ]
 
 
 def room_for_guest_user(user_id):

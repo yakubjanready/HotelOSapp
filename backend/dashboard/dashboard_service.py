@@ -49,19 +49,21 @@ from common.constants import (
     TOPIC_MAINTENANCE_ASSIGNED,
     TOPIC_MAINTENANCE_REPORTED,
     TOPIC_MAINTENANCE_RESOLVED,
+    TOPIC_HOUSEKEEPING_TASK,
     TOPIC_ORDER_CREATED,
     TOPIC_ORDER_STATUS_CHANGED,
     TOPIC_ROOM_STATUS_CHANGED,
     TOPIC_ROOM_VACATED,
     TOPIC_VIDEO_CALL_ENDED,
     TOPIC_VIDEO_CALL_REQUESTED,
+    TASK_DONE,
 )
 from common.errors import AuthError
 from common.logging_config import get_logger
 from common.rest import install_exception_handlers
 from common.jwt_utils import decode_token
 from common.security import require_token
-from domain.reference import room_views
+from domain.reference import active_cleaning_tasks, room_views
 
 LOGGER = get_logger(__name__)
 
@@ -83,11 +85,15 @@ class DashboardState:
         self._concierge = {}  # request_id -> concierge request view
         self._calls = {}  # room -> incoming video call view
         self._guests = {}  # room_no -> guest record (internal; holds full_name)
+        self._tasks = {}  # task_id -> cleaning task view
         self._load_initial_rooms()
+        for task in active_cleaning_tasks():
+            self._tasks[task["task_id"]] = task
         self._handlers = {
             TOPIC_GUEST_CHECKED_IN: self._on_checked_in,
             TOPIC_ROOM_VACATED: self._on_vacated,
             TOPIC_ROOM_STATUS_CHANGED: self._on_room_status,
+            TOPIC_HOUSEKEEPING_TASK: self._on_task,
             TOPIC_ORDER_CREATED: self._on_order_created,
             TOPIC_ORDER_STATUS_CHANGED: self._on_order_status,
             TOPIC_MAINTENANCE_REPORTED: self._on_issue_reported,
@@ -153,6 +159,7 @@ class DashboardState:
                 "issues": issues,
                 "concierge": concierge,
                 "calls": [dict(call) for call in self._calls.values()],
+                "tasks": [dict(task) for task in self._tasks.values()],
                 "stats": self._compute_stats(rooms, orders, issues, concierge),
             }
 
@@ -238,6 +245,16 @@ class DashboardState:
             room["status"] = payload["status"]
         if payload.get("timestamp"):
             room["last_cleaned_at"] = payload["timestamp"]
+
+    def _on_task(self, payload):
+        """Track a cleaning task; drop it once done (no longer active)."""
+        task_id = payload.get("task_id")
+        if not task_id:
+            return
+        if payload.get("status") == TASK_DONE:
+            self._tasks.pop(task_id, None)
+            return
+        self._tasks[task_id] = dict(payload)
 
     def _on_order_created(self, payload):
         """Track a newly created room-service order."""

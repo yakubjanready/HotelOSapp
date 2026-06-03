@@ -157,6 +157,13 @@ const DICT: Record<string, Record<Lang, string>> = {
   total_lbl: { en: "Total", uz: "Jami", ru: "Итого" },
   no_menu: { en: "No menu items", uz: "Menyu bo'sh", ru: "Меню пусто" },
   delete: { en: "Delete", uz: "O'chirish", ru: "Удалить" },
+  my_tasks_title: { en: "My Cleaning Tasks", uz: "Mening topshiriqlarim", ru: "Мои задачи" },
+  all_tasks_title: { en: "Cleaning Tasks", uz: "Tozalash topshiriqlari", ru: "Задачи уборки" },
+  start_cleaning: { en: "Start", uz: "Boshlash", ru: "Начать" },
+  finish_photo: { en: "Finish (photo)", uz: "Tugatish (foto)", ru: "Завершить (фото)" },
+  overdue: { en: "Overdue", uz: "Muddati o'tgan", ru: "Просрочено" },
+  no_my_tasks: { en: "No tasks assigned to you", uz: "Sizga topshiriq yo'q", ru: "Нет задач" },
+  no_tasks: { en: "No active cleaning tasks", uz: "Faol topshiriq yo'q", ru: "Нет активных задач" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };

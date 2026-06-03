@@ -145,6 +145,17 @@ scoping; mijoz yuborgan `room_no` e'tiborsiz qoldiriladi). Validatsiya: faqat
 Oshxona paneli buyurtmani ilgarilatadi; `delivered` bo'lganda
 `order.charged` → folio (mavjud broker oqimi).
 
+**Avtomatlashtirilgan tozalash.** `room.vacated` → AVTOMATIK `housekeeping_task`
+yaratiladi va **eng kam yuklangan tozalovchiga** tayinlanadi (round-robin);
+tozalovchi in-app bildirishnoma oladi ("Please clean room X") va realtime WS
+orqali topshiriqni ko'radi. Tozalovchi paneli faqat **o'z** topshiriqlarini
+ko'rsatadi (`GET /housekeeping/mine`). "Boshladim" (`/tasks/{id}/start`) →
+`started_at`, status `cleaning`, xona unga qulflanadi (boshqa tozalovchi →
+`403`), `deadline = +1 soat`. "Tugatdim" (`/tasks/{id}/complete`) → **FOTO
+majburiy** (media id tekshiriladi) → status `done`, xona `CLEAN`. 1 soatdan
+oshsa **overdue** (admin `/housekeeping/tasks` da ko'radi). Yozuv va foto
+immutable (tahrirlash/o'chirish endpointi yo'q; `photos:delete` taqiqlangan).
+
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 
 Butun tizim — infratuzilma (Postgres, Redis) + broker + 4 servis + dashboard —

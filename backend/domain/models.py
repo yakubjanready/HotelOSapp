@@ -233,8 +233,13 @@ class HousekeepingTask(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     room_no: Mapped[int] = mapped_column(Integer, index=True)
-    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
-    assigned_to: Mapped[str | None] = mapped_column(String(60))
+    status: Mapped[str] = mapped_column(String(20), default="assigned", index=True)
+    assigned_to: Mapped[str | None] = mapped_column(String(64), index=True)  # cleaner user id
+    assigned_to_name: Mapped[str | None] = mapped_column(String(120))
+    started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    deadline: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    photo_media_id: Mapped[str | None] = mapped_column(String(64))  # mandatory on completion
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 

@@ -36,6 +36,7 @@ import OrderForm from "@/components/OrderForm";
 import ReportForm from "@/components/ReportForm";
 import ConciergeForm from "@/components/ConciergeForm";
 import MenuManager from "@/components/MenuManager";
+import CleaningTasks, { type CleaningTask } from "@/components/CleaningTasks";
 import FolioModal from "@/components/FolioModal";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ type State = {
   issues: Issue[];
   concierge: Concierge[];
   calls: Call[];
+  tasks: CleaningTask[];
   stats: Stats;
 };
 
@@ -344,6 +346,29 @@ export default function DashboardPage() {
             )}
           </Section>
         )}
+
+        {state && can("housekeeping:view") &&
+          (can("housekeeping:update") && !can("housekeeping:create") ? (
+            <Section title={t("my_tasks_title")}>
+              <CleaningTasks
+                tasks={state.tasks ?? []}
+                mode="mine"
+                myId={user.id}
+                token={token}
+                notify={notify}
+              />
+            </Section>
+          ) : (
+            <Section title={t("all_tasks_title")}>
+              <CleaningTasks
+                tasks={state.tasks ?? []}
+                mode="all"
+                myId={user.id}
+                token={token}
+                notify={notify}
+              />
+            </Section>
+          ))}
 
         {can("roomservice:update") && (
           <Section title={t("menu")}>

@@ -261,6 +261,19 @@ ISSUE_ID_PREFIX = "M"
 # Simulated time a cleaning takes between the CLEANING and CLEAN status events.
 CLEAN_DURATION_SECONDS = 1.0
 
+# Cleaning-task lifecycle (auto-assigned to a cleaner on room.vacated).
+TASK_ASSIGNED = "assigned"   # created + assigned, waiting for the cleaner to start
+TASK_CLEANING = "cleaning"   # cleaner started; room locked to them, timer running
+TASK_DONE = "done"           # completed with a mandatory photo
+TASK_ACTIVE_STATES = (TASK_ASSIGNED, TASK_CLEANING)
+
+# A cleaner has this long to finish once started; beyond it the task is overdue.
+HOUSEKEEPING_DEADLINE_MINUTES = 60
+HOUSEKEEPER_ROLE_NAME = "housekeeper"
+
+# Broker topic carrying cleaning-task changes (dashboard + notifications).
+TOPIC_HOUSEKEEPING_TASK = "housekeeping.task"
+
 # ---------------------------------------------------------------------------
 # Guest temporary accounts (issued at check-in, deactivated at check-out)
 # ---------------------------------------------------------------------------

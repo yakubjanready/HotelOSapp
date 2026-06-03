@@ -14,8 +14,10 @@ from sqlalchemy import select
 
 from common.broker_client import BrokerClient
 from common.constants import (
+    TASK_ASSIGNED,
     TOPIC_CONCIERGE_REQUESTED,
     TOPIC_GUEST_CHECKED_IN,
+    TOPIC_HOUSEKEEPING_TASK,
     TOPIC_MAINTENANCE_ASSIGNED,
     TOPIC_PAYMENT_RECORDED,
 )
@@ -43,6 +45,7 @@ class NotificationsWorker:
         self._broker.subscribe(TOPIC_PAYMENT_RECORDED, self._on_payment)
         self._broker.subscribe(TOPIC_MAINTENANCE_ASSIGNED, self._on_assigned)
         self._broker.subscribe(TOPIC_CONCIERGE_REQUESTED, self._on_concierge)
+        self._broker.subscribe(TOPIC_HOUSEKEEPING_TASK, self._on_housekeeping)
         LOGGER.info(
             "Notifications worker connected (email=%s, sms=%s)", self._email.name, self._sms.name
         )
@@ -100,6 +103,20 @@ class NotificationsWorker:
             "inapp",
             "New guest request",
             f"{payload.get('kind')} requested for room {payload.get('room_no')}.",
+        )
+
+    def _on_housekeeping(self, topic, payload):
+        """Alert a cleaner when a freshly vacated room is assigned to them."""
+        if not isinstance(payload, dict) or payload.get("status") != TASK_ASSIGNED:
+            return
+        cleaner = payload.get("assigned_to_name") or "housekeeping"
+        self._record(
+            "inapp",
+            cleaner,
+            "sent",
+            "inapp",
+            "New cleaning task",
+            f"Please clean room {payload.get('room_no')}.",
         )
 
     def _email_to(self, recipient, subject, body):
