@@ -10,11 +10,17 @@ import {
   Receipt as ReceiptIcon,
   Plus,
   Minus,
+  Sparkles,
+  Wrench,
+  Video,
+  MessageSquare,
+  CreditCard,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
 import { api } from "@/lib/api";
+import FolioModal from "@/components/FolioModal";
 import { Brand } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import LangSwitcher from "@/components/LangSwitcher";
@@ -63,6 +69,7 @@ export default function GuestPortalPage() {
   const router = useRouter();
   const [stay, setStay] = useState<Stay | null>(null);
   const [missing, setMissing] = useState(false);
+  const [folioOpen, setFolioOpen] = useState(false);
 
   useEffect(() => {
     if (ready && !user) router.replace("/");
@@ -78,6 +85,25 @@ export default function GuestPortalPage() {
   useEffect(() => {
     if (token) load();
   }, [token, load]);
+
+  async function startCall() {
+    const res = await api("/video/call", { method: "POST", token, body: { target_role: "concierge" } });
+    if (res.ok) {
+      sessionStorage.setItem("hotelos.call", JSON.stringify(res.data));
+      router.push("/call");
+    } else notify(res.data?.error || `Error ${res.status}`, "err");
+  }
+
+  async function quickRequest(kind: string, details: string) {
+    if (!stay) return;
+    const res = await api("/concierge/request", {
+      method: "POST",
+      token,
+      body: { room_no: stay.room_no, kind, details },
+    });
+    if (res.ok) notify(t("sent"), "ok");
+    else notify(res.data?.error || `Error ${res.status}`, "err");
+  }
 
   if (!user) return null;
 
@@ -139,6 +165,41 @@ export default function GuestPortalPage() {
               </CardContent>
             </Card>
 
+            <Card>
+              <CardContent className="p-4">
+                <div className="mb-3 text-sm font-medium">{t("quick_actions")}</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <Button variant="outline" className="justify-start" onClick={() => quickRequest("housekeeping", "")}>
+                    <Sparkles />
+                    {t("request_cleaning")}
+                  </Button>
+                  <Button variant="outline" className="justify-start" onClick={() => quickRequest("maintenance", "")}>
+                    <Wrench />
+                    {t("request_maintenance")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="justify-start"
+                    onClick={() => {
+                      const msg = window.prompt(t("message_desk"));
+                      if (msg) quickRequest("message", msg);
+                    }}
+                  >
+                    <MessageSquare />
+                    {t("message_desk")}
+                  </Button>
+                  <Button variant="outline" className="justify-start" onClick={() => setFolioOpen(true)}>
+                    <CreditCard />
+                    {t("my_bill")}
+                  </Button>
+                  <Button variant="outline" className="justify-start" onClick={startCall}>
+                    <Video />
+                    {t("call_desk")}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
             <section>
               <h2 className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground">
                 <ReceiptIcon className="h-4 w-4" /> {t("your_charges")}
@@ -169,6 +230,10 @@ export default function GuestPortalPage() {
           </>
         )}
       </PageTransition>
+
+      {folioOpen && stay && (
+        <FolioModal roomNo={stay.room_no} onClose={() => setFolioOpen(false)} />
+      )}
     </main>
   );
 }

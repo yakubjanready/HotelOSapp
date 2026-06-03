@@ -191,6 +191,7 @@ ROLES = [
             "roomservice:create",
             "concierge:create",
             "billing:view",
+            "billing:create",  # pay own folio from the guest portal
             "video:create",
             "messaging:view",
             "messaging:create",

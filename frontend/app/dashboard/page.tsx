@@ -38,6 +38,8 @@ import ConciergeForm from "@/components/ConciergeForm";
 import MenuManager from "@/components/MenuManager";
 import CleaningTasks, { type CleaningTask } from "@/components/CleaningTasks";
 import ClockWidget from "@/components/ClockWidget";
+import ResolveButton from "@/components/ResolveButton";
+import { BookingList } from "@/components/ConsoleLists";
 import FolioModal from "@/components/FolioModal";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -186,11 +188,20 @@ export default function DashboardPage() {
     .join("")
     .toUpperCase();
 
-  const canRooms = can("frontdesk:view") || can("housekeeping:view");
+  // Focused, per-role panels: each operational role sees only what it acts on.
+  const role = user.role;
+  const FOCUSED = ["housekeeper", "technician", "room_service", "concierge", "receptionist"];
+  const isFocused = FOCUSED.includes(role);
+  const isCleaner = role === "housekeeper";
+  const isReception = role === "receptionist";
+  const panelSub = isFocused ? t(`panel_${role}`) : t("subtitle");
+
+  const canRooms = (isReception || !isFocused) && (can("frontdesk:view") || can("housekeeping:view"));
   const canOrders = can("roomservice:view");
   const canIssues = can("maintenance:view");
   const canConcierge = can("concierge:view");
-  const anyPanel = canRooms || canOrders || canIssues || canConcierge;
+  const showStats = isReception || !isFocused;
+  const anyPanel = canRooms || canOrders || canIssues || canConcierge || can("housekeeping:view");
 
   return (
     <main className="min-h-screen">
@@ -242,6 +253,11 @@ export default function DashboardPage() {
       </header>
 
       <div className="mx-auto max-w-7xl space-y-7 p-6">
+        <div>
+          <h1 className="font-display text-2xl leading-tight">{user.role_label}</h1>
+          <p className="text-sm text-muted-foreground">{panelSub}</p>
+        </div>
+
         {can("video:create") && (state?.calls?.length ?? 0) > 0 && (
           <div className="space-y-2">
             {(state?.calls ?? []).map((c) => (
@@ -269,7 +285,7 @@ export default function DashboardPage() {
           <EmptyState icon={Inbox} title={t("no_access")} />
         )}
 
-        {anyPanel && (state ? <StatsRow stats={state.stats} t={t} /> : <StatsSkeleton />)}
+        {showStats && anyPanel && (state ? <StatsRow stats={state.stats} t={t} /> : <StatsSkeleton />)}
 
         {canRooms && (
           <Section title={t("rooms")}>
@@ -427,7 +443,7 @@ export default function DashboardPage() {
           )}
 
           {canIssues && (
-            <Section title={t("issues")}>
+            <Section title={role === "technician" ? t("work_orders") : t("issues")}>
               {can("maintenance:create") && <ReportForm />}
               {!state ? (
                 <ListSkeleton />
@@ -445,15 +461,7 @@ export default function DashboardPage() {
                         </span>
                         <span className="text-xs">{i.technician ?? "—"}</span>
                         {i.status === "in_progress" && can("maintenance:update") && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() =>
-                              act(`/maintenance/resolve/${i.issue_id}`, null, t("act_resolve"))
-                            }
-                          >
-                            {t("act_resolve")}
-                          </Button>
+                          <ResolveButton issueId={i.issue_id} />
                         )}
                       </Card>
                     </Highlight>
@@ -501,6 +509,12 @@ export default function DashboardPage() {
                 ))}
               </div>
             )}
+          </Section>
+        )}
+
+        {isReception && (
+          <Section title={t("bookings")}>
+            <BookingList />
           </Section>
         )}
       </div>

@@ -238,7 +238,19 @@ CURRENCY = "usd"
 # Concierge
 # ---------------------------------------------------------------------------
 CONCIERGE_SERVICE_PORT = 9200
-CONCIERGE_KINDS = ("spa", "restaurant", "transport", "wakeup", "other")
+# Guests can request services directly from their portal; "housekeeping" and
+# "maintenance" route a cleaning/repair ask through the concierge desk, and
+# "message" is a free-text note to the desk (lightweight chat).
+CONCIERGE_KINDS = (
+    "spa",
+    "restaurant",
+    "transport",
+    "wakeup",
+    "housekeeping",
+    "maintenance",
+    "message",
+    "other",
+)
 CONCIERGE_STATES = ("requested", "in_progress", "done")
 
 # ---------------------------------------------------------------------------

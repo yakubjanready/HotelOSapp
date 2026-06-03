@@ -186,6 +186,7 @@ class MaintenanceRequest(Base):
     urgency: Mapped[str] = mapped_column(String(20), index=True)
     status: Mapped[str] = mapped_column(String(20), default="open", index=True)
     technician_code: Mapped[str | None] = mapped_column(String(20))
+    photo_media_id: Mapped[str | None] = mapped_column(String(64))  # optional proof on resolve
     reported_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 

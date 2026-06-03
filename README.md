@@ -189,6 +189,16 @@ qidiruv + filtrli shadcn jadvallar (`DataTable`). Super-admin'da qo'shimcha
 kiradi; manager hammasini **read-only** ko'radi + ogohlantirish beradi, lekin
 xodim ishini/fotosini o'zgartira olmaydi (immutability).
 
+**Rolga moslangan panellar.** `/dashboard` rol bo'yicha **fokuslangan** panel
+ko'rsatadi: *Cleaner* — faqat o'z tozalash topshiriqlari (boshla/tugat/foto +
+taymer); *Technician* — ish-buyruqlar + bajar/**foto** (`resolve` ixtiyoriy
+foto bilan, media tekshiriladi); *Room Service* — oshxona navbati + menyu CRUD;
+*Concierge* — so'rovlar + video; *Reception* — bo'sh xonalar + check-in/out +
+chek + folio + bronlar. Supervisor/manager to'liq konsolni ko'radi. **Guest
+portal** (`/guest`) kengaytirildi: mening qolishim, menyudan savatcha bilan
+ovqat, tozalash/texnik/konsyerj so'rash + qabulga xabar (concierge `kind`'lari),
+**folio + to'lov** (`billing:create`), **video qo'ng'iroq** — faqat o'z xonasi.
+
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 
 Butun tizim — infratuzilma (Postgres, Redis) + broker + 4 servis + dashboard —

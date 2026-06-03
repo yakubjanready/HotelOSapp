@@ -196,6 +196,20 @@ const DICT: Record<string, Record<Lang, string>> = {
   bookings: { en: "Bookings", uz: "Bronlar", ru: "Брони" },
   staff_list: { en: "Staff", uz: "Xodimlar", ru: "Сотрудники" },
   guests_list: { en: "Guests", uz: "Mijozlar", ru: "Гости" },
+  panel_housekeeper: { en: "Your cleaning tasks", uz: "Sizning topshiriqlaringiz", ru: "Ваши задачи уборки" },
+  panel_technician: { en: "Your work orders", uz: "Sizning ish-buyruqlaringiz", ru: "Ваши заявки" },
+  panel_room_service: { en: "Kitchen queue & menu", uz: "Oshxona navbati va menyu", ru: "Кухня и меню" },
+  panel_concierge: { en: "Guest requests", uz: "Mehmon so'rovlari", ru: "Запросы гостей" },
+  panel_receptionist: { en: "Front desk", uz: "Qabul", ru: "Стойка регистрации" },
+  work_orders: { en: "Work orders", uz: "Ish-buyruqlar", ru: "Заявки" },
+  // Guest portal
+  my_bill: { en: "My bill", uz: "Mening hisobim", ru: "Мой счёт" },
+  call_desk: { en: "Video call", uz: "Video qo'ng'iroq", ru: "Видеозвонок" },
+  request_cleaning: { en: "Request cleaning", uz: "Tozalash so'rash", ru: "Запросить уборку" },
+  request_maintenance: { en: "Report a problem", uz: "Nosozlik bildirish", ru: "Сообщить о проблеме" },
+  message_desk: { en: "Message the desk", uz: "Qabulga xabar", ru: "Сообщение на стойку" },
+  quick_actions: { en: "Quick actions", uz: "Tezkor amallar", ru: "Быстрые действия" },
+  sent: { en: "Sent", uz: "Yuborildi", ru: "Отправлено" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };

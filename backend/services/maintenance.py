@@ -9,6 +9,7 @@ resolve, the technician is freed and the next waiting issue is dispatched. Run::
 """
 
 import uuid
+from typing import Optional
 
 import uvicorn
 from fastapi import Depends, FastAPI
@@ -33,7 +34,7 @@ from common.logging_config import get_logger
 from common.rbac import require_permission
 from common.rest import install_exception_handlers
 from common.validation import validate_room_no, validate_urgency
-from domain.models import MaintenanceRequest, Technician
+from domain.models import MaintenanceRequest, MediaAsset, Technician
 from domain.reference import room_numbers
 
 LOGGER = get_logger(__name__)
@@ -56,6 +57,12 @@ class ReportRequest(BaseModel):
 
     room_no: int
     urgency: str
+
+
+class ResolveRequest(BaseModel):
+    """Optional completion-photo media id supplied when a technician resolves."""
+
+    photo_media_id: Optional[str] = None
 
 
 class MaintenanceService:
@@ -94,9 +101,15 @@ class MaintenanceService:
         LOGGER.info("Reported %s (%s) for room %s", issue["issue_id"], urgency, room_no)
         return issue, assignment
 
-    def resolve(self, issue_id):
-        """Resolve an assigned issue, free its tech, and dispatch the next one."""
+    def resolve(self, issue_id, photo_media_id=None):
+        """Resolve an assigned issue, free its tech, and dispatch the next one.
+
+        An optional completion photo (media id) is validated against the media
+        store and recorded as immutable proof of the repair.
+        """
         with SessionLocal() as session:
+            if photo_media_id and self._media_missing(session, photo_media_id):
+                raise ValidationError("Completion photo not found; upload it first.")
             request = self._require_assigned(session, issue_id)
             technician = session.scalar(
                 select(Technician)
@@ -104,6 +117,8 @@ class MaintenanceService:
                 .with_for_update()
             )
             request.status = REQUEST_RESOLVED
+            if photo_media_id:
+                request.photo_media_id = photo_media_id
             if technician is not None:
                 technician.is_available = True
             issue = issue_to_dict(request)
@@ -116,6 +131,14 @@ class MaintenanceService:
             self._publish_assigned(assignment)
         LOGGER.info("Resolved %s", issue_id)
         return issue, assignment
+
+    def _media_missing(self, session, photo_media_id):
+        """Return whether the referenced photo does not exist (anti-forgery check)."""
+        try:
+            key = uuid.UUID(str(photo_media_id))
+        except (ValueError, TypeError):
+            return True
+        return session.get(MediaAsset, key) is None
 
     def _dispatch(self, session):
         """Assign the most urgent OPEN issue to a free tech; return an assignment dict."""
@@ -209,9 +232,14 @@ def report(request: ReportRequest, _=Depends(require_permission("maintenance:cre
 
 
 @app.post("/resolve/{issue_id}")
-def resolve(issue_id: str, _=Depends(require_permission("maintenance:update"))):
-    """Resolve an assigned issue and dispatch the next waiting one."""
-    return {"ok": True, **_dispatch_view(*service.resolve(issue_id))}
+def resolve(
+    issue_id: str,
+    body: Optional[ResolveRequest] = None,
+    _=Depends(require_permission("maintenance:update")),
+):
+    """Resolve an assigned issue (with an optional photo) and dispatch the next."""
+    photo = body.photo_media_id if body else None
+    return {"ok": True, **_dispatch_view(*service.resolve(issue_id, photo))}
 
 
 @app.get("/issues")
