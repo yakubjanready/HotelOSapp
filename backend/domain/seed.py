@@ -165,8 +165,39 @@ async def seed():
             await session.flush()
             await _seed_stays(session, guests, prices)
 
+        await _link_demo_guest(session)
         await session.commit()
     LOGGER.info("Domain seed complete (rooms, menu, technicians, guests, stays)")
+
+
+async def _link_demo_guest(session):
+    """Attach the demo ``guest@`` account to an in-house stay so /guest shows a room.
+
+    Idempotent: only links a reservation if the demo guest is not already tied to
+    an active stay.
+    """
+    from auth.models import User
+
+    user = await session.scalar(select(User).where(User.email == "guest@hotelos.dev"))
+    if user is None:
+        return
+    uid = str(user.id)
+    already = await session.scalar(
+        select(Reservation.id).where(
+            Reservation.guest_user_id == uid, Reservation.status == "in_house"
+        )
+    )
+    if already is not None:
+        return
+    reservation = await session.scalar(
+        select(Reservation)
+        .where(Reservation.status == "in_house", Reservation.guest_user_id.is_(None))
+        .limit(1)
+    )
+    if reservation is not None:
+        reservation.guest_user_id = uid
+        reservation.guest_login = "guest"
+        LOGGER.info("Linked demo guest account to room %s", reservation.room_no)
 
 
 async def _seed_stays(session, guests, prices):
