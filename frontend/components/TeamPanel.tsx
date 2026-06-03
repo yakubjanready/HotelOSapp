@@ -32,6 +32,7 @@ type Leader = {
   completed: number;
   avg_minutes: number | null;
   on_time_pct: number | null;
+  overdue: number;
 };
 type Shift = {
   id: string;
@@ -124,6 +125,7 @@ export default function TeamPanel() {
                 <TableHead>{t("completed_tasks")}</TableHead>
                 <TableHead>{t("avg_time")}</TableHead>
                 <TableHead>{t("on_time")}</TableHead>
+                <TableHead>{t("overdue")}</TableHead>
                 {canWarn && <TableHead className="text-right">{t("warn")}</TableHead>}
               </TableRow>
             </TableHeader>
@@ -149,6 +151,13 @@ export default function TeamPanel() {
                       </Badge>
                     ) : (
                       "—"
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {r.overdue > 0 ? (
+                      <Badge variant="danger">{r.overdue}</Badge>
+                    ) : (
+                      <span className="text-muted-foreground">0</span>
                     )}
                   </TableCell>
                   {canWarn && (

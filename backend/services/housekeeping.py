@@ -16,6 +16,7 @@ their photos are append-only evidence — there is no edit/delete path. A legacy
 
 import datetime as dt
 import threading
+import time
 import uuid
 
 import uvicorn
@@ -30,6 +31,7 @@ from common.constants import (
     CLEAN_DURATION_SECONDS,
     HOUSEKEEPER_ROLE_NAME,
     HOUSEKEEPING_DEADLINE_MINUTES,
+    HOUSEKEEPING_OVERDUE_CHECK_SECONDS,
     HOUSEKEEPING_SERVICE_PORT,
     ROOM_CLEAN,
     ROOM_CLEANING,
@@ -48,7 +50,7 @@ from common.logging_config import get_logger
 from common.rbac import require_permission
 from common.rest import install_exception_handlers
 from common.validation import validate_room_no
-from domain.models import HousekeepingTask, MediaAsset, Room
+from domain.models import HousekeepingTask, MediaAsset, Notification, Room, StaffWarning
 from domain.reference import room_numbers, staff_identity
 
 LOGGER = get_logger(__name__)
@@ -82,6 +84,71 @@ class HousekeepingService:
         self._broker.subscribe(TOPIC_ROOM_VACATED, self._on_room_vacated)
         LOGGER.info("Housekeeping service connected to broker")
         self._sweep_dirty_rooms()  # ensure every already-dirty room has a task
+        watcher = threading.Thread(target=self._overdue_loop, daemon=True)
+        watcher.start()
+
+    def _overdue_loop(self):
+        """Periodically auto-warn cleaners whose in-progress room passed the deadline."""
+        while True:
+            time.sleep(HOUSEKEEPING_OVERDUE_CHECK_SECONDS)
+            try:
+                self._check_overdue()
+            except Exception:  # a transient failure must not kill the watcher
+                LOGGER.exception("Overdue check failed")
+
+    def _check_overdue(self):
+        """Warn (once) for every cleaning task that has run past its 1-hour deadline.
+
+        Each overdue task records an automatic ``staff_warnings`` entry and an
+        in-app notification for the cleaner, and is marked so it is warned only
+        once. The overdue count then feeds the cleaner's leaderboard rating.
+        """
+        now = _now()
+        warned = []
+        with SessionLocal() as session:
+            tasks = session.scalars(
+                select(HousekeepingTask)
+                .where(
+                    HousekeepingTask.status == TASK_CLEANING,
+                    HousekeepingTask.overdue_warned.is_(False),
+                    HousekeepingTask.deadline.isnot(None),
+                    HousekeepingTask.deadline < now,
+                )
+                .with_for_update()
+            ).all()
+            for task in tasks:
+                task.overdue_warned = True
+                name = task.assigned_to_name or "cleaner"
+                message = (
+                    f"Room {task.room_no} cleaning exceeded the "
+                    f"{HOUSEKEEPING_DEADLINE_MINUTES}-minute deadline."
+                )
+                if task.assigned_to:
+                    session.add(
+                        StaffWarning(
+                            user_id=task.assigned_to,
+                            staff_name=name,
+                            issued_by="system",
+                            issued_by_name="System",
+                            message=message,
+                        )
+                    )
+                    session.add(
+                        Notification(
+                            channel="inapp",
+                            recipient=name[:160],
+                            subject="Cleaning overdue",
+                            body=message,
+                            status="sent",
+                            provider="inapp",
+                        )
+                    )
+                warned.append(self._task_view(task))
+            session.commit()
+        for view in warned:
+            self._publish_task(view)
+        if warned:
+            LOGGER.info("Auto-warned %d overdue cleaning task(s)", len(warned))
 
     def _sweep_dirty_rooms(self):
         """Create + auto-assign a task for any DIRTY room that has no active task."""

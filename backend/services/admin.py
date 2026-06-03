@@ -234,13 +234,23 @@ class AdminService:
     # -- leaderboard --------------------------------------------------------
 
     def leaderboard(self):
-        """Rank cleaners by completed tasks, average duration, and on-time %."""
+        """Rank cleaners by completed tasks, average duration, on-time %, and overdue count."""
         with SessionLocal() as session:
             tasks = session.scalars(
                 select(HousekeepingTask).where(
                     HousekeepingTask.status == TASK_DONE, HousekeepingTask.assigned_to.isnot(None)
                 )
             ).all()
+            overdue_counts = dict(
+                session.execute(
+                    select(HousekeepingTask.assigned_to, func.count())
+                    .where(
+                        HousekeepingTask.overdue_warned.is_(True),
+                        HousekeepingTask.assigned_to.isnot(None),
+                    )
+                    .group_by(HousekeepingTask.assigned_to)
+                ).all()
+            )
         agg = {}
         for task in tasks:
             if not task.started_at or not task.completed_at:
@@ -262,10 +272,12 @@ class AdminService:
                 "completed": row["completed"],
                 "avg_minutes": round(row["total_sec"] / row["completed"] / 60, 1),
                 "on_time_pct": round(100 * row["ontime"] / row["deadlined"]) if row["deadlined"] else None,
+                "overdue": overdue_counts.get(uid, 0),
             }
             for uid, row in agg.items()
         ]
-        board.sort(key=lambda r: (-r["completed"], -(r["on_time_pct"] or 0)))
+        # More completed and on-time rank higher; overdue tasks drag the rating down.
+        board.sort(key=lambda r: (-r["completed"], -(r["on_time_pct"] or 0), r["overdue"]))
         return board
 
     # -- statistics ---------------------------------------------------------

@@ -281,6 +281,8 @@ TASK_ACTIVE_STATES = (TASK_ASSIGNED, TASK_CLEANING)
 
 # A cleaner has this long to finish once started; beyond it the task is overdue.
 HOUSEKEEPING_DEADLINE_MINUTES = 60
+# How often the service scans for overdue cleaning tasks to auto-warn.
+HOUSEKEEPING_OVERDUE_CHECK_SECONDS = 60
 HOUSEKEEPER_ROLE_NAME = "housekeeper"
 
 # Broker topic carrying cleaning-task changes (dashboard + notifications).

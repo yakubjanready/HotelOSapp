@@ -153,8 +153,12 @@ ko'rsatadi (`GET /housekeeping/mine`). "Boshladim" (`/tasks/{id}/start`) →
 `started_at`, status `cleaning`, xona unga qulflanadi (boshqa tozalovchi →
 `403`), `deadline = +1 soat`. "Tugatdim" (`/tasks/{id}/complete`) → **FOTO
 majburiy** (media id tekshiriladi) → status `done`, xona `CLEAN`. 1 soatdan
-oshsa **overdue** (admin `/housekeeping/tasks` da ko'radi). Yozuv va foto
-immutable (tahrirlash/o'chirish endpointi yo'q; `photos:delete` taqiqlangan).
+oshsa **overdue** (admin `/housekeeping/tasks` da ko'radi). Bundan tashqari,
+fon-tekshiruvchi (har 60s) muddati o'tgan tozalashlarni topib, tozalovchiga
+**avtomatik ogohlantirish** beradi (`staff_warnings`, "System" + in-app
+notification, bir marta) va bu uning **reytingiga** ta'sir qiladi (leaderboard
+`overdue` soni). Yozuv va foto immutable (tahrirlash/o'chirish endpointi yo'q;
+`photos:delete` taqiqlangan).
 
 **Real-time xodimlar faollik doskasi.** Har bir ulangan xodim **presence**'i
 Redis'da saqlanadi (`presence:{uid}`, 45s TTL heartbeat — onlayn?, ism, rol,

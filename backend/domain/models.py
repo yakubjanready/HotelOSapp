@@ -241,6 +241,7 @@ class HousekeepingTask(Base):
     deadline: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     photo_media_id: Mapped[str | None] = mapped_column(String(64))  # mandatory on completion
+    overdue_warned: Mapped[bool] = mapped_column(Boolean, default=False)  # auto-warned past 1h
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
