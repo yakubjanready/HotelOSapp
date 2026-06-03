@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
@@ -136,6 +137,14 @@ export default function DashboardPage() {
             <div className="text-sm">{user.full_name}</div>
             <div className="text-[11px] text-champagne">{user.role_label}</div>
           </div>
+          {(can("reports:view") || can("audit:view") || can("settings:view")) && (
+            <Link
+              href="/admin"
+              className="text-xs rounded-lg bg-white/5 px-3 py-2 hover:bg-white/10 text-champagne"
+            >
+              {t("admin")}
+            </Link>
+          )}
           <LangSwitcher />
           <button
             onClick={() => {

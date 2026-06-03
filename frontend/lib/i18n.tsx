@@ -62,6 +62,14 @@ const DICT: Record<string, Record<Lang, string>> = {
   lbl_kind: { en: "Kind", uz: "Turi", ru: "Тип" },
   lbl_details: { en: "Details", uz: "Tafsilot", ru: "Детали" },
   no_concierge: { en: "No open requests", uz: "Ochiq so'rov yo'q", ru: "Нет заявок" },
+  admin: { en: "Admin", uz: "Admin", ru: "Админ" },
+  back: { en: "← Dashboard", uz: "← Panel", ru: "← Панель" },
+  kpi_occupancy: { en: "Occupancy", uz: "Bandlik", ru: "Загрузка" },
+  kpi_adr: { en: "ADR", uz: "ADR", ru: "ADR" },
+  kpi_revpar: { en: "RevPAR", uz: "RevPAR", ru: "RevPAR" },
+  kpi_revenue: { en: "Revenue", uz: "Daromad", ru: "Выручка" },
+  audit_log: { en: "Audit Log", uz: "Audit jurnali", ru: "Журнал аудита" },
+  settings_title: { en: "Settings", uz: "Sozlamalar", ru: "Настройки" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };

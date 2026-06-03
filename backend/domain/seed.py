@@ -18,6 +18,7 @@ from domain.models import (
     Reservation,
     Room,
     RoomType,
+    Setting,
     Technician,
 )
 
@@ -81,6 +82,15 @@ TECHNICIANS = [
     ("T3", "Erin Walsh", False),
 ]
 
+# (key, value) application settings
+SETTINGS = [
+    ("hotel_name", "HotelOS Grand"),
+    ("currency", "usd"),
+    ("tax_rate", "0.10"),
+    ("languages", "en,uz,ru"),
+    ("timezone", "UTC"),
+]
+
 # (full_name, email, phone, document_id)
 GUESTS = [
     ("John Carter", "john.carter@example.com", "+1-202-555-0101", "P1234567"),
@@ -137,6 +147,8 @@ async def seed():
             )
         if await _is_empty(session, Technician):
             session.add_all(Technician(code=c, name=n, is_available=a) for c, n, a in TECHNICIANS)
+        if await _is_empty(session, Setting):
+            session.add_all(Setting(key=k, value=v) for k, v in SETTINGS)
         if await _is_empty(session, Room):
             session.add_all(_build_rooms())
         await session.flush()

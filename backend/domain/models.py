@@ -228,3 +228,31 @@ class HousekeepingTask(Base):
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     assigned_to: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Admin-owned: audit_logs, settings
+# ---------------------------------------------------------------------------
+class AuditLog(Base):
+    """A security audit entry: who did what (mutating request), when."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str | None] = mapped_column(String(64))
+    user_role: Mapped[str | None] = mapped_column(String(50))
+    action: Mapped[str] = mapped_column(String(10))  # HTTP method
+    path: Mapped[str] = mapped_column(String(200))
+    status_code: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+
+
+class Setting(Base):
+    """A single key/value configuration setting."""
+
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(String(300), default="")

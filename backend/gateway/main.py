@@ -14,16 +14,20 @@ upstream as ``X-User-*`` headers, and the original ``Authorization`` header is
 preserved so services can re-verify (defense in depth).
 """
 
+import asyncio
+
 import httpx
 import uvicorn
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from common.constants import API_GATEWAY_PORT, BIND_HOST
+from common.db import SessionFactory
 from common.errors import AuthError, NotFoundError
 from common.jwt_utils import decode_token
 from common.logging_config import get_logger
 from common.rest import install_exception_handlers
+from domain.models import AuditLog
 
 LOGGER = get_logger(__name__)
 
@@ -36,7 +40,13 @@ ROUTES = {
     "maintenance": ("http://maintenance:9006", True),
     "billing": ("http://billing:9004", True),
     "concierge": ("http://concierge:9200", True),
+    "reports": ("http://admin:9300", False),
+    "audit": ("http://admin:9300", False),
+    "settings": ("http://admin:9300", False),
 }
+
+# Mutating methods are recorded in the audit log (read methods are not).
+_MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 
 # Gateway paths reachable without a token.
 PUBLIC_PATHS = {"/auth/login", "/auth/refresh", "/auth/logout"}
@@ -106,6 +116,24 @@ def _forward_headers(request, claims):
     return headers
 
 
+async def _record_audit(claims, method, path, status):
+    """Persist an audit entry for a mutating request (fire-and-forget)."""
+    try:
+        async with SessionFactory() as session:
+            session.add(
+                AuditLog(
+                    user_id=claims.get("sub"),
+                    user_role=claims.get("role"),
+                    action=method,
+                    path=path[:200],
+                    status_code=status,
+                )
+            )
+            await session.commit()
+    except Exception:  # auditing must never break the request path
+        LOGGER.exception("Failed to write audit log")
+
+
 @app.api_route("/{full_path:path}", methods=_PROXY_METHODS)
 async def proxy(full_path: str, request: Request):
     """Authenticate (unless public) and reverse-proxy to the owning service."""
@@ -124,6 +152,10 @@ async def proxy(full_path: str, request: Request):
         content=body,
         headers=_forward_headers(request, claims),
     )
+    if claims is not None and request.method in _MUTATING:
+        asyncio.create_task(
+            _record_audit(claims, request.method, "/" + full_path, upstream.status_code)
+        )
     response_headers = {k: v for k, v in upstream.headers.items() if k.lower() not in _HOP_BY_HOP}
     return Response(
         content=upstream.content, status_code=upstream.status_code, headers=response_headers
