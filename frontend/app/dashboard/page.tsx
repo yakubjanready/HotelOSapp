@@ -3,17 +3,47 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import {
+  Wifi,
+  WifiOff,
+  Phone,
+  PhoneCall,
+  LogOut,
+  Gauge,
+  User,
+  BedDouble,
+  DoorOpen,
+  Building2,
+  Sparkles,
+  Wrench,
+  UtensilsCrossed,
+  Receipt,
+  ArrowRight,
+  ConciergeBell,
+  Inbox,
+  type LucideIcon,
+} from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
 import { api } from "@/lib/api";
 import { REALTIME } from "@/lib/config";
 import LangSwitcher from "@/components/LangSwitcher";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Brand } from "@/components/brand";
 import CheckinForm from "@/components/CheckinForm";
 import OrderForm from "@/components/OrderForm";
 import ReportForm from "@/components/ReportForm";
 import ConciergeForm from "@/components/ConciergeForm";
 import FolioModal from "@/components/FolioModal";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Stagger, StaggerItem, CountUp, Highlight } from "@/components/ui/motion";
+import { cn } from "@/lib/utils";
 
 type Room = {
   room_no: number;
@@ -50,21 +80,28 @@ type State = {
   stats: Stats;
 };
 
-const STATUS_STYLE: Record<string, string> = {
+type Variant = NonNullable<BadgeProps["variant"]>;
+
+const STATUS_BORDER: Record<string, string> = {
   clean: "border-l-emerald-500",
   occupied: "border-l-blue-500",
   dirty: "border-l-rose-500",
   cleaning: "border-l-amber-400",
   maintenance: "border-l-zinc-500",
 };
-const URGENCY_STYLE: Record<string, string> = {
-  critical: "bg-rose-500/20 text-rose-300",
-  high: "bg-orange-500/20 text-orange-300",
-  normal: "bg-blue-500/20 text-blue-300",
-  low: "bg-zinc-500/20 text-zinc-300",
+const STATUS_BADGE: Record<string, Variant> = {
+  clean: "success",
+  occupied: "info",
+  dirty: "danger",
+  cleaning: "warning",
+  maintenance: "neutral",
 };
-const ACTION_BTN =
-  "text-[11px] rounded-md bg-white/10 hover:bg-white/20 px-2 py-1 transition";
+const URGENCY_BADGE: Record<string, Variant> = {
+  critical: "danger",
+  high: "warning",
+  normal: "info",
+  low: "neutral",
+};
 
 export default function DashboardPage() {
   const { user, token, ready, logout, can } = useAuth();
@@ -129,6 +166,13 @@ export default function DashboardPage() {
     } else notify(res.data?.error || `Error ${res.status}`, "err");
   }
 
+  const initials = user.full_name
+    .split(" ")
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
   const canRooms = can("frontdesk:view") || can("housekeeping:view");
   const canOrders = can("roomservice:view");
   const canIssues = can("maintenance:view");
@@ -137,193 +181,239 @@ export default function DashboardPage() {
 
   return (
     <main className="min-h-screen">
-      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-panel/80 backdrop-blur border-b border-white/10">
+      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/80 px-6 py-3.5 backdrop-blur">
+        <Brand />
         <div className="flex items-center gap-3">
-          <span className="text-2xl">🏨</span>
-          <div>
-            <h1 className="font-display text-xl text-champagne leading-none">{t("app_title")}</h1>
-            <p className="text-xs text-muted">{t("subtitle")}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <span
-            className={`badge ${online ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}
-          >
+          <Badge variant={online ? "success" : "danger"}>
+            {online ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
             {online ? t("connected") : t("disconnected")}
-          </span>
-          <div className="text-right">
-            <div className="text-sm">{user.full_name}</div>
-            <div className="text-[11px] text-champagne">{user.role_label}</div>
+          </Badge>
+          <div className="flex items-center gap-2.5">
+            <Avatar>
+              <AvatarFallback>{initials}</AvatarFallback>
+            </Avatar>
+            <div className="hidden text-right sm:block">
+              <div className="text-sm leading-tight">{user.full_name}</div>
+              <div className="text-[11px] text-[hsl(var(--champagne))]">{user.role_label}</div>
+            </div>
           </div>
           {can("video:create") && (
-            <button
-              onClick={() => startCall("concierge")}
-              className="text-xs rounded-lg bg-white/5 px-3 py-2 hover:bg-white/10"
-            >
-              📞 {t("call_concierge")}
-            </button>
+            <Button variant="outline" size="sm" onClick={() => startCall("concierge")}>
+              <Phone />
+              <span className="hidden md:inline">{t("call_concierge")}</span>
+            </Button>
           )}
           {(can("reports:view") || can("audit:view") || can("settings:view")) && (
-            <Link
-              href="/admin"
-              className="text-xs rounded-lg bg-white/5 px-3 py-2 hover:bg-white/10 text-champagne"
-            >
-              {t("admin")}
-            </Link>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/admin">
+                <Gauge />
+                <span className="hidden md:inline">{t("admin")}</span>
+              </Link>
+            </Button>
           )}
+          <ThemeToggle />
           <LangSwitcher />
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => {
               logout();
               router.replace("/");
             }}
-            className="text-xs rounded-lg bg-white/5 px-3 py-2 hover:bg-white/10"
           >
-            {t("logout")}
-          </button>
+            <LogOut />
+            <span className="hidden md:inline">{t("logout")}</span>
+          </Button>
         </div>
       </header>
 
-      <div className="p-6 max-w-7xl mx-auto space-y-7">
-        {can("video:create") && state && (state.calls ?? []).length > 0 && (
+      <div className="mx-auto max-w-7xl space-y-7 p-6">
+        {can("video:create") && (state?.calls?.length ?? 0) > 0 && (
           <div className="space-y-2">
-            {(state.calls ?? []).map((c) => (
-              <div
+            {(state?.calls ?? []).map((c) => (
+              <Card
                 key={c.room}
-                className="card p-3 flex items-center gap-3 border-l-4 border-l-emerald-500"
+                className="flex items-center gap-3 border-l-4 border-l-emerald-500 p-3"
               >
-                <span className="text-lg animate-pulse">📞</span>
+                <PhoneCall className="h-5 w-5 animate-pulse text-emerald-500" />
                 <span className="flex-1 text-sm">
                   {t("incoming_call")} <b>{c.caller_name}</b> → {c.target_role}
                 </span>
-                <button
+                <Button
+                  size="sm"
+                  className="bg-emerald-600 text-white hover:bg-emerald-600/90"
                   onClick={() => joinCall(c.room)}
-                  className="rounded-lg bg-emerald-600 text-white text-xs px-3 py-1.5 hover:brightness-110"
                 >
                   {t("join")}
-                </button>
-              </div>
+                </Button>
+              </Card>
             ))}
           </div>
         )}
-        {!anyPanel && <div className="card p-8 text-center text-muted">{t("no_access")}</div>}
-        {anyPanel && state && <StatsRow stats={state.stats} t={t} />}
 
-        {canRooms && state && (
+        {!anyPanel && (
+          <EmptyState icon={Inbox} title={t("no_access")} />
+        )}
+
+        {anyPanel && (state ? <StatsRow stats={state.stats} t={t} /> : <StatsSkeleton />)}
+
+        {canRooms && (
           <Section title={t("rooms")}>
             {can("frontdesk:create") && <CheckinForm />}
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(155px,1fr))] gap-3">
-              {state.rooms.map((r) => (
-                <div
-                  key={r.room_no}
-                  className={`card p-3 border-l-4 ${STATUS_STYLE[r.status] ?? "border-l-zinc-500"}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xl font-bold">{r.room_no}</span>
-                    <span className="badge bg-white/10 text-ivory">{r.status}</span>
-                  </div>
-                  <div className="text-xs text-muted capitalize mt-1">
-                    {r.room_type} · {r.floor}F
-                  </div>
-                  <div className="text-[13px] mt-1.5 min-h-[18px]">
-                    {r.status === "occupied" && r.guest_name ? `👤 ${r.guest_name}` : ""}
-                  </div>
-                  <div className="mt-2 flex gap-1.5">
-                    {r.status === "occupied" && can("frontdesk:update") && (
-                      <button
-                        className={ACTION_BTN}
-                        onClick={() =>
-                          act(`/reception/checkout/${r.room_no}`, { extras: [] },
-                            `${t("act_checkout")} ${r.room_no}`)
-                        }
+            {!state ? (
+              <CardGridSkeleton />
+            ) : (
+              <Stagger className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
+                {state.rooms.map((r) => (
+                  <StaggerItem key={r.room_no}>
+                    <Highlight trigger={`${r.status}-${r.guest_name ?? ""}`}>
+                      <Card
+                        className={cn(
+                          "border-l-4 p-3",
+                          STATUS_BORDER[r.status] ?? "border-l-zinc-500"
+                        )}
                       >
-                        {t("act_checkout")}
-                      </button>
-                    )}
-                    {r.status === "dirty" && can("housekeeping:update") && (
-                      <button
-                        className={ACTION_BTN}
-                        onClick={() =>
-                          act(`/housekeeping/clean/${r.room_no}`, null,
-                            `${t("act_clean")} ${r.room_no}`)
-                        }
-                      >
-                        {t("act_clean")}
-                      </button>
-                    )}
-                    {r.status === "occupied" && can("billing:view") && (
-                      <button className={ACTION_BTN} onClick={() => setFolioRoom(r.room_no)}>
-                        {t("folio")}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xl font-bold">{r.room_no}</span>
+                          <Badge variant={STATUS_BADGE[r.status] ?? "neutral"}>
+                            {r.status}
+                          </Badge>
+                        </div>
+                        <div className="mt-1 text-xs capitalize text-muted-foreground">
+                          {r.room_type} · {r.floor}F
+                        </div>
+                        <div className="mt-1.5 flex min-h-[18px] items-center gap-1 text-[13px]">
+                          {r.status === "occupied" && r.guest_name && (
+                            <>
+                              <User className="h-3.5 w-3.5 text-muted-foreground" />
+                              {r.guest_name}
+                            </>
+                          )}
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {r.status === "occupied" && can("frontdesk:update") && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() =>
+                                act(
+                                  `/reception/checkout/${r.room_no}`,
+                                  { extras: [] },
+                                  `${t("act_checkout")} ${r.room_no}`
+                                )
+                              }
+                            >
+                              {t("act_checkout")}
+                            </Button>
+                          )}
+                          {r.status === "dirty" && can("housekeeping:update") && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() =>
+                                act(
+                                  `/housekeeping/clean/${r.room_no}`,
+                                  null,
+                                  `${t("act_clean")} ${r.room_no}`
+                                )
+                              }
+                            >
+                              <Sparkles />
+                              {t("act_clean")}
+                            </Button>
+                          )}
+                          {r.status === "occupied" && can("billing:view") && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setFolioRoom(r.room_no)}
+                            >
+                              <Receipt />
+                              {t("folio")}
+                            </Button>
+                          )}
+                        </div>
+                      </Card>
+                    </Highlight>
+                  </StaggerItem>
+                ))}
+              </Stagger>
+            )}
           </Section>
         )}
 
-        <div className="grid lg:grid-cols-2 gap-7">
-          {canOrders && state && (
+        <div className="grid gap-7 lg:grid-cols-2">
+          {canOrders && (
             <Section title={t("orders")}>
               {can("roomservice:create") && <OrderForm />}
-              {state.orders.length === 0 ? (
-                <Empty text={t("no_orders")} />
+              {!state ? (
+                <ListSkeleton />
+              ) : state.orders.length === 0 ? (
+                <EmptyState icon={UtensilsCrossed} title={t("no_orders")} />
               ) : (
                 <div className="space-y-2">
                   {state.orders.map((o) => (
-                    <div key={o.order_id} className="card p-3 flex items-center gap-3 text-sm">
-                      <span className="font-mono text-xs bg-onyx px-2 py-0.5 rounded">
-                        #{o.room_no}
-                      </span>
-                      <span className="flex-1 truncate text-muted">{o.items.join(", ")}</span>
-                      <span className="badge bg-blue-500/20 text-blue-300">{o.status}</span>
-                      <span className="font-semibold text-emerald-300">${o.total.toFixed(2)}</span>
-                      {o.status !== "delivered" && can("roomservice:update") && (
-                        <button
-                          className={ACTION_BTN}
-                          onClick={() =>
-                            act(`/roomservice/order/${o.order_id}/advance`, null, t("act_advance"))
-                          }
-                        >
-                          {t("act_advance")}
-                        </button>
-                      )}
-                    </div>
+                    <Highlight key={o.order_id} trigger={o.status}>
+                      <Card className="flex items-center gap-3 p-3 text-sm">
+                        <RoomTag no={o.room_no} />
+                        <span className="flex-1 truncate text-muted-foreground">
+                          {o.items.join(", ")}
+                        </span>
+                        <Badge variant="info">{o.status}</Badge>
+                        <span className="font-semibold text-emerald-500 dark:text-emerald-300">
+                          ${o.total.toFixed(2)}
+                        </span>
+                        {o.status !== "delivered" && can("roomservice:update") && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() =>
+                              act(`/roomservice/order/${o.order_id}/advance`, null, t("act_advance"))
+                            }
+                          >
+                            {t("act_advance")}
+                            <ArrowRight />
+                          </Button>
+                        )}
+                      </Card>
+                    </Highlight>
                   ))}
                 </div>
               )}
             </Section>
           )}
 
-          {canIssues && state && (
+          {canIssues && (
             <Section title={t("issues")}>
               {can("maintenance:create") && <ReportForm />}
-              {state.issues.length === 0 ? (
-                <Empty text={t("no_issues")} />
+              {!state ? (
+                <ListSkeleton />
+              ) : state.issues.length === 0 ? (
+                <EmptyState icon={Wrench} title={t("no_issues")} />
               ) : (
                 <div className="space-y-2">
                   {state.issues.map((i) => (
-                    <div key={i.issue_id} className="card p-3 flex items-center gap-3 text-sm">
-                      <span className={`badge ${URGENCY_STYLE[i.urgency] ?? ""}`}>{i.urgency}</span>
-                      <span className="font-mono text-xs bg-onyx px-2 py-0.5 rounded">
-                        #{i.room_no}
-                      </span>
-                      <span className="flex-1 capitalize text-muted">
-                        {i.status.replace("_", " ")}
-                      </span>
-                      <span className="text-xs">{i.technician ?? "—"}</span>
-                      {i.status === "in_progress" && can("maintenance:update") && (
-                        <button
-                          className={ACTION_BTN}
-                          onClick={() =>
-                            act(`/maintenance/resolve/${i.issue_id}`, null, t("act_resolve"))
-                          }
-                        >
-                          {t("act_resolve")}
-                        </button>
-                      )}
-                    </div>
+                    <Highlight key={i.issue_id} trigger={`${i.status}-${i.technician ?? ""}`}>
+                      <Card className="flex items-center gap-3 p-3 text-sm">
+                        <Badge variant={URGENCY_BADGE[i.urgency] ?? "neutral"}>{i.urgency}</Badge>
+                        <RoomTag no={i.room_no} />
+                        <span className="flex-1 capitalize text-muted-foreground">
+                          {i.status.replace("_", " ")}
+                        </span>
+                        <span className="text-xs">{i.technician ?? "—"}</span>
+                        {i.status === "in_progress" && can("maintenance:update") && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() =>
+                              act(`/maintenance/resolve/${i.issue_id}`, null, t("act_resolve"))
+                            }
+                          >
+                            {t("act_resolve")}
+                          </Button>
+                        )}
+                      </Card>
+                    </Highlight>
                   ))}
                 </div>
               )}
@@ -331,34 +421,40 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {canConcierge && state && (
+        {canConcierge && (
           <Section title={t("concierge")}>
             {can("concierge:create") && <ConciergeForm />}
-            {(state.concierge ?? []).length === 0 ? (
-              <Empty text={t("no_concierge")} />
+            {!state ? (
+              <ListSkeleton />
+            ) : (state.concierge ?? []).length === 0 ? (
+              <EmptyState icon={ConciergeBell} title={t("no_concierge")} />
             ) : (
-              <div className="grid md:grid-cols-2 gap-2">
+              <div className="grid gap-2 md:grid-cols-2">
                 {(state.concierge ?? []).map((c) => (
-                  <div key={c.request_id} className="card p-3 flex items-center gap-3 text-sm">
-                    <span className="badge bg-white/10 text-ivory capitalize">{c.kind}</span>
-                    <span className="font-mono text-xs bg-onyx px-2 py-0.5 rounded">
-                      #{c.room_no}
-                    </span>
-                    <span className="flex-1 truncate text-muted">{c.details || "—"}</span>
-                    <span className="badge bg-blue-500/20 text-blue-300">
-                      {c.status.replace("_", " ")}
-                    </span>
-                    {c.status !== "done" && can("concierge:update") && (
-                      <button
-                        className={ACTION_BTN}
-                        onClick={() =>
-                          act(`/concierge/request/${c.request_id}/advance`, null, t("act_advance"))
-                        }
-                      >
-                        {t("act_advance")}
-                      </button>
-                    )}
-                  </div>
+                  <Highlight key={c.request_id} trigger={c.status}>
+                    <Card className="flex items-center gap-3 p-3 text-sm">
+                      <Badge variant="neutral" className="capitalize">
+                        {c.kind}
+                      </Badge>
+                      <RoomTag no={c.room_no} />
+                      <span className="flex-1 truncate text-muted-foreground">
+                        {c.details || "—"}
+                      </span>
+                      <Badge variant="info">{c.status.replace("_", " ")}</Badge>
+                      {c.status !== "done" && can("concierge:update") && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            act(`/concierge/request/${c.request_id}/advance`, null, t("act_advance"))
+                          }
+                        >
+                          {t("act_advance")}
+                          <ArrowRight />
+                        </Button>
+                      )}
+                    </Card>
+                  </Highlight>
                 ))}
               </div>
             )}
@@ -373,36 +469,77 @@ export default function DashboardPage() {
   );
 }
 
+function RoomTag({ no }: { no: number }) {
+  return (
+    <span className="rounded bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
+      #{no}
+    </span>
+  );
+}
+
 function StatsRow({ stats, t }: { stats: Stats; t: (k: string) => string }) {
-  const cards: [string, string, string][] = [
-    ["total_rooms", t("total_rooms"), "border-t-zinc-500"],
-    ["occupied", t("occupied"), "border-t-blue-500"],
-    ["available", t("available"), "border-t-emerald-500"],
-    ["dirty_or_cleaning", t("cleaning"), "border-t-rose-500"],
-    ["open_issues", t("open_issues"), "border-t-orange-500"],
-    ["active_orders", t("active_orders"), "border-t-blue-500"],
+  const cards: [string, string, LucideIcon, string][] = [
+    ["total_rooms", t("total_rooms"), Building2, "text-zinc-400"],
+    ["occupied", t("occupied"), BedDouble, "text-blue-400"],
+    ["available", t("available"), DoorOpen, "text-emerald-400"],
+    ["dirty_or_cleaning", t("cleaning"), Sparkles, "text-rose-400"],
+    ["open_issues", t("open_issues"), Wrench, "text-orange-400"],
+    ["active_orders", t("active_orders"), UtensilsCrossed, "text-blue-400"],
   ];
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-      {cards.map(([key, label, border]) => (
-        <div key={key} className={`card p-4 border-t-4 ${border}`}>
-          <div className="text-3xl font-bold">{stats[key] ?? 0}</div>
-          <div className="text-xs text-muted mt-1">{label}</div>
-        </div>
+    <Stagger className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+      {cards.map(([key, label, Icon, color]) => (
+        <StaggerItem key={key}>
+          <Card className="p-4">
+            <div className="flex items-center justify-between">
+              <CountUp value={stats[key] ?? 0} className="text-3xl font-bold" />
+              <Icon className={cn("h-5 w-5", color)} />
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">{label}</div>
+          </Card>
+        </StaggerItem>
       ))}
-    </div>
+    </Stagger>
   );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="text-sm text-muted border-b border-white/10 pb-2 mb-3">{title}</h2>
+      <h2 className="mb-3 border-b border-border pb-2 text-sm font-medium text-muted-foreground">
+        {title}
+      </h2>
       {children}
     </section>
   );
 }
 
-function Empty({ text }: { text: string }) {
-  return <div className="card p-6 text-center text-muted text-sm">{text}</div>;
+function StatsSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <Skeleton key={i} className="h-[88px] w-full" />
+      ))}
+    </div>
+  );
+}
+
+function CardGridSkeleton() {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <Skeleton key={i} className="h-[124px] w-full" />
+      ))}
+    </div>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-2">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <Skeleton key={i} className="h-[52px] w-full" />
+      ))}
+    </div>
+  );
 }

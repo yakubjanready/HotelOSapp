@@ -2,13 +2,51 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  Percent,
+  DollarSign,
+  TrendingUp,
+  Wallet,
+  BedDouble,
+  Wrench,
+  Settings2,
+  ScrollText,
+  BarChart3,
+  type LucideIcon,
+} from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import LangSwitcher from "@/components/LangSwitcher";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Stagger, StaggerItem, CountUp } from "@/components/ui/motion";
+import { cn } from "@/lib/utils";
 
 type Summary = Record<string, number>;
-type AuditRow = { user_id: string; role: string; action: string; path: string; status: number; at: string };
+type AuditRow = {
+  user_id: string;
+  role: string;
+  action: string;
+  path: string;
+  status: number;
+  at: string;
+};
+
+type Kpi = { label: string; value: number; format: (n: number) => string; icon: LucideIcon };
 
 export default function AdminPage() {
   const { user, token, ready, can } = useAuth();
@@ -36,89 +74,132 @@ export default function AdminPage() {
 
   if (!user) return null;
 
-  const kpis: [string, string][] = summary
+  const kpis: Kpi[] = summary
     ? [
-        [t("kpi_occupancy"), `${Math.round((summary.occupancy_rate ?? 0) * 100)}%`],
-        [t("kpi_adr"), `$${(summary.adr ?? 0).toFixed(2)}`],
-        [t("kpi_revpar"), `$${(summary.revpar ?? 0).toFixed(2)}`],
-        [t("kpi_revenue"), `$${(summary.revenue ?? 0).toFixed(2)}`],
-        [t("occupied"), `${summary.occupied}/${summary.total_rooms}`],
-        [t("open_issues"), `${summary.open_issues}`],
+        { label: t("kpi_occupancy"), value: (summary.occupancy_rate ?? 0) * 100, format: (n) => `${Math.round(n)}%`, icon: Percent },
+        { label: t("kpi_adr"), value: summary.adr ?? 0, format: (n) => `$${n.toFixed(0)}`, icon: DollarSign },
+        { label: t("kpi_revpar"), value: summary.revpar ?? 0, format: (n) => `$${n.toFixed(0)}`, icon: TrendingUp },
+        { label: t("kpi_revenue"), value: summary.revenue ?? 0, format: (n) => `$${Math.round(n).toLocaleString()}`, icon: Wallet },
+        { label: t("occupied"), value: summary.occupied ?? 0, format: (n) => `${Math.round(n)}/${summary.total_rooms ?? 0}`, icon: BedDouble },
+        { label: t("open_issues"), value: summary.open_issues ?? 0, format: (n) => `${Math.round(n)}`, icon: Wrench },
       ]
     : [];
 
+  const tabs = [
+    canReports && { value: "reports", label: t("rooms"), icon: BarChart3 },
+    canSettings && { value: "settings", label: t("settings_title"), icon: Settings2 },
+    canAudit && { value: "audit", label: t("audit_log"), icon: ScrollText },
+  ].filter(Boolean) as { value: string; label: string; icon: LucideIcon }[];
+
   return (
     <main className="min-h-screen">
-      <header className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-panel/80 backdrop-blur border-b border-white/10">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-background/80 px-6 py-3.5 backdrop-blur">
         <div className="flex items-center gap-3">
-          <button onClick={() => router.replace("/dashboard")} className="text-sm text-muted hover:text-ivory">
-            {t("back")}
-          </button>
-          <h1 className="font-display text-xl text-champagne">{t("admin")}</h1>
+          <Button variant="ghost" size="sm" onClick={() => router.replace("/dashboard")}>
+            <ArrowLeft />
+            {t("admin")}
+          </Button>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-[11px] text-champagne">{user.role_label}</span>
+          <span className="text-[11px] text-[hsl(var(--champagne))]">{user.role_label}</span>
+          <ThemeToggle />
           <LangSwitcher />
         </div>
       </header>
 
-      <div className="p-6 max-w-6xl mx-auto space-y-7">
-        {canReports && summary && (
-          <section>
-            <h2 className="text-sm text-muted border-b border-white/10 pb-2 mb-3">{t("rooms")}</h2>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-              {kpis.map(([label, value]) => (
-                <div key={label} className="card p-4 border-t-4 border-t-champagne">
-                  <div className="text-2xl font-bold">{value}</div>
-                  <div className="text-xs text-muted mt-1">{label}</div>
-                </div>
+      <div className="mx-auto max-w-6xl space-y-6 p-6">
+        {tabs.length > 0 && (
+          <Tabs defaultValue={tabs[0].value}>
+            <TabsList>
+              {tabs.map((tab) => (
+                <TabsTrigger key={tab.value} value={tab.value}>
+                  <tab.icon />
+                  {tab.label}
+                </TabsTrigger>
               ))}
-            </div>
-          </section>
-        )}
+            </TabsList>
 
-        {canSettings && (
-          <section>
-            <h2 className="text-sm text-muted border-b border-white/10 pb-2 mb-3">{t("settings_title")}</h2>
-            <div className="card p-4 grid sm:grid-cols-2 gap-2 text-sm">
-              {Object.entries(settings).map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-3">
-                  <span className="text-muted">{k}</span>
-                  <span className="font-mono">{v}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+            {canReports && (
+              <TabsContent value="reports">
+                {!summary ? (
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <Skeleton key={i} className="h-[88px] w-full" />
+                    ))}
+                  </div>
+                ) : (
+                  <Stagger className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+                    {kpis.map((k) => (
+                      <StaggerItem key={k.label}>
+                        <Card className="border-t-2 border-t-[hsl(var(--champagne))] p-4">
+                          <div className="flex items-center justify-between">
+                            <CountUp
+                              value={k.value}
+                              format={k.format}
+                              className="text-2xl font-bold"
+                            />
+                            <k.icon className="h-5 w-5 text-[hsl(var(--champagne))]" />
+                          </div>
+                          <div className="mt-1 text-xs text-muted-foreground">{k.label}</div>
+                        </Card>
+                      </StaggerItem>
+                    ))}
+                  </Stagger>
+                )}
+              </TabsContent>
+            )}
 
-        {canAudit && (
-          <section>
-            <h2 className="text-sm text-muted border-b border-white/10 pb-2 mb-3">{t("audit_log")}</h2>
-            <div className="card overflow-hidden">
-              <table className="w-full text-xs">
-                <thead className="text-muted bg-white/5">
-                  <tr>
-                    <th className="text-left px-3 py-2">role</th>
-                    <th className="text-left px-3 py-2">action</th>
-                    <th className="text-left px-3 py-2">path</th>
-                    <th className="text-left px-3 py-2">status</th>
-                    <th className="text-left px-3 py-2">at</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {audit.map((row, i) => (
-                    <tr key={i} className="border-t border-white/5">
-                      <td className="px-3 py-1.5 text-champagne">{row.role}</td>
-                      <td className="px-3 py-1.5 font-mono">{row.action}</td>
-                      <td className="px-3 py-1.5 font-mono text-muted">{row.path}</td>
-                      <td className="px-3 py-1.5">{row.status}</td>
-                      <td className="px-3 py-1.5 text-muted">{row.at.slice(11, 19)}</td>
-                    </tr>
+            {canSettings && (
+              <TabsContent value="settings">
+                <Card className="grid gap-2 p-4 text-sm sm:grid-cols-2">
+                  {Object.entries(settings).map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-3 border-b border-border/50 py-1.5">
+                      <span className="text-muted-foreground">{k}</span>
+                      <span className="font-mono">{v}</span>
+                    </div>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                </Card>
+              </TabsContent>
+            )}
+
+            {canAudit && (
+              <TabsContent value="audit">
+                <Card className="overflow-hidden p-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>role</TableHead>
+                        <TableHead>action</TableHead>
+                        <TableHead>path</TableHead>
+                        <TableHead>status</TableHead>
+                        <TableHead>at</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {audit.map((row, i) => (
+                        <TableRow key={i}>
+                          <TableCell className="text-[hsl(var(--champagne))]">{row.role}</TableCell>
+                          <TableCell className="font-mono text-xs">{row.action}</TableCell>
+                          <TableCell className="font-mono text-xs text-muted-foreground">
+                            {row.path}
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={row.status < 400 ? "success" : "danger"}
+                              className={cn("font-mono")}
+                            >
+                              {row.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">{row.at.slice(11, 19)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Card>
+              </TabsContent>
+            )}
+          </Tabs>
         )}
       </div>
     </main>

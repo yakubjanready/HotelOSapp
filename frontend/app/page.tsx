@@ -2,14 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import { LogIn, AlertCircle, ShieldCheck, ConciergeBell, Sparkles } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import LangSwitcher from "@/components/LangSwitcher";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Brand } from "@/components/brand";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input, Label } from "@/components/ui/input";
 
-const DEMO = [
-  ["superadmin@hotelos.dev", "Admin!2026", "Super Admin"],
-  ["reception@hotelos.dev", "Reception!2026", "Receptionist"],
-  ["cleaner@hotelos.dev", "Cleaner!2026", "Housekeeper"],
+const DEMO: [string, string, string, typeof ShieldCheck][] = [
+  ["superadmin@hotelos.dev", "Admin!2026", "Super Admin", ShieldCheck],
+  ["reception@hotelos.dev", "Reception!2026", "Receptionist", ConciergeBell],
+  ["cleaner@hotelos.dev", "Cleaner!2026", "Housekeeper", Sparkles],
 ];
 
 export default function LoginPage() {
@@ -40,68 +47,82 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-6">
-      <div className="w-full max-w-md">
-        <div className="flex justify-between items-center mb-6">
-          <div className="flex items-center gap-3">
-            <span className="text-3xl">🏨</span>
-            <div>
-              <h1 className="font-display text-2xl text-champagne leading-none">{t("app_title")}</h1>
-              <p className="text-xs text-muted mt-1">{t("subtitle")}</p>
-            </div>
+    <main className="flex min-h-screen items-center justify-center p-6">
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-md"
+      >
+        <div className="mb-6 flex items-center justify-between">
+          <Brand size="lg" />
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <LangSwitcher />
           </div>
-          <LangSwitcher />
         </div>
 
-        <form onSubmit={submit} className="card p-7 space-y-4">
-          <div>
-            <label className="block text-xs text-muted mb-1">{t("email")}</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full rounded-xl bg-onyx border border-white/10 px-3 py-2.5 outline-none focus:border-champagne"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-muted mb-1">{t("password")}</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full rounded-xl bg-onyx border border-white/10 px-3 py-2.5 outline-none focus:border-champagne"
-            />
-          </div>
-          {error && <p className="text-sm text-rose-400">{error}</p>}
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl bg-champagne text-onyx font-semibold py-2.5 hover:brightness-110 disabled:opacity-60"
-          >
-            {busy ? t("signing_in") : t("sign_in")}
-          </button>
-        </form>
+        <Card>
+          <CardContent className="p-7">
+            <form onSubmit={submit} className="space-y-4">
+              <div>
+                <Label htmlFor="email">{t("email")}</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="password">{t("password")}</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+              {error && (
+                <p className="flex items-center gap-1.5 text-sm text-rose-500 dark:text-rose-400">
+                  <AlertCircle className="h-4 w-4" /> {error}
+                </p>
+              )}
+              <Button type="submit" disabled={busy} className="w-full">
+                <LogIn />
+                {busy ? t("signing_in") : t("sign_in")}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
 
-        <div className="mt-5 text-xs text-muted">
+        <div className="mt-5 text-xs text-muted-foreground">
           <p className="mb-2 uppercase tracking-wide">Demo accounts</p>
-          <div className="space-y-1">
-            {DEMO.map(([e, p, label]) => (
+          <div className="space-y-1.5">
+            {DEMO.map(([e, p, label, Icon]) => (
               <button
                 key={e}
+                type="button"
                 onClick={() => {
                   setEmail(e);
                   setPassword(p);
                 }}
-                className="block w-full text-left rounded-lg bg-white/5 px-3 py-2 hover:bg-white/10"
+                className="flex w-full items-center gap-3 rounded-lg border border-border bg-card/60 px-3 py-2 text-left transition-colors hover:bg-accent"
               >
-                <span className="text-ivory">{label}</span> — {e} / {p}
+                <Icon className="h-4 w-4 text-[hsl(var(--champagne))]" />
+                <span className="text-foreground">{label}</span>
+                <span className="ml-auto font-mono text-[11px] text-muted-foreground">
+                  {e}
+                </span>
               </button>
             ))}
           </div>
         </div>
-      </div>
+      </motion.div>
     </main>
   );
 }

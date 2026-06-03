@@ -1,10 +1,21 @@
 "use client";
 
 import { useState } from "react";
+import { BellRing } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/lib/toast";
 import { useI18n } from "@/lib/i18n";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 const KINDS = ["spa", "restaurant", "transport", "wakeup", "other"];
 
@@ -35,45 +46,44 @@ export default function ConciergeForm() {
   }
 
   return (
-    <form onSubmit={submit} className="card p-3 mb-3 space-y-2">
-      <div className="flex items-end gap-2">
-        <div className="w-20">
-          <label className="block text-[11px] text-muted mb-1">{t("lbl_room")}</label>
-          <input
-            value={room}
-            onChange={(e) => setRoom(e.target.value)}
-            required
-            inputMode="numeric"
-            className="w-full rounded-lg bg-onyx border border-white/10 px-2.5 py-2 text-sm"
-          />
+    <Card className="mb-3 space-y-3 p-3">
+      <form onSubmit={submit} className="space-y-3">
+        <div className="flex items-end gap-2">
+          <div className="w-20">
+            <Label>{t("lbl_room")}</Label>
+            <Input
+              value={room}
+              onChange={(e) => setRoom(e.target.value)}
+              required
+              inputMode="numeric"
+            />
+          </div>
+          <div className="w-40">
+            <Label>{t("lbl_kind")}</Label>
+            <Select value={kind} onValueChange={setKind}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {KINDS.map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {k}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button type="submit" disabled={busy} className="ml-auto">
+            <BellRing />
+            {t("act_order")}
+          </Button>
         </div>
-        <div>
-          <label className="block text-[11px] text-muted mb-1">{t("lbl_kind")}</label>
-          <select
-            value={kind}
-            onChange={(e) => setKind(e.target.value)}
-            className="rounded-lg bg-onyx border border-white/10 px-2.5 py-2 text-sm capitalize"
-          >
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button
-          disabled={busy}
-          className="ml-auto rounded-lg bg-champagne text-onyx text-sm font-semibold px-4 py-2 hover:brightness-110 disabled:opacity-60"
-        >
-          {t("act_order")}
-        </button>
-      </div>
-      <input
-        value={details}
-        onChange={(e) => setDetails(e.target.value)}
-        placeholder={t("lbl_details")}
-        className="w-full rounded-lg bg-onyx border border-white/10 px-2.5 py-2 text-sm"
-      />
-    </form>
+        <Input
+          value={details}
+          onChange={(e) => setDetails(e.target.value)}
+          placeholder={t("lbl_details")}
+        />
+      </form>
+    </Card>
   );
 }

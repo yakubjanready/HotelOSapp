@@ -9,8 +9,11 @@ import {
   RemoteTrack,
   LocalTrackPublication,
 } from "livekit-client";
+import { Video, PhoneOff } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 export default function CallPage() {
   const { token } = useAuth();
@@ -72,25 +75,31 @@ export default function CallPage() {
 
   return (
     <main className="min-h-screen p-6">
-      <div className="max-w-5xl mx-auto">
-        <div className="flex items-center justify-between mb-4">
-          <h1 className="font-display text-xl text-champagne">📹 {callRoom}</h1>
-          <span className="text-xs text-muted">{status}</span>
+      <div className="mx-auto max-w-5xl">
+        <div className="mb-4 flex items-center justify-between">
+          <h1 className="flex items-center gap-2 font-display text-xl text-[hsl(var(--champagne))]">
+            <Video className="h-5 w-5" />
+            {callRoom}
+          </h1>
+          <Badge variant={status === "connected" ? "success" : "neutral"}>{status}</Badge>
         </div>
-        <div ref={remotesRef} className="grid md:grid-cols-2 gap-3 min-h-[200px]" />
+        <div ref={remotesRef} className="grid min-h-[200px] gap-3 md:grid-cols-2" />
         <video
           ref={localRef}
           autoPlay
           muted
           playsInline
-          className="fixed bottom-24 right-6 w-56 aspect-video object-cover rounded-xl bg-black shadow-soft border border-white/20"
+          className="fixed bottom-24 right-6 aspect-video w-56 rounded-xl border border-border bg-black object-cover shadow-soft"
         />
-        <button
+        <Button
+          variant="destructive"
+          size="lg"
           onClick={leave}
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-rose-600 text-white px-7 py-3 font-semibold hover:brightness-110"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-full px-7"
         >
+          <PhoneOff />
           Leave call
-        </button>
+        </Button>
       </div>
     </main>
   );

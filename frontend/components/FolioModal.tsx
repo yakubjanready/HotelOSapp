@@ -1,10 +1,19 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { CheckCircle2, CreditCard } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/lib/toast";
 import { useI18n } from "@/lib/i18n";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Folio = {
   room_no: number;
@@ -19,7 +28,13 @@ type Folio = {
   balance: number;
 };
 
-export default function FolioModal({ roomNo, onClose }: { roomNo: number; onClose: () => void }) {
+export default function FolioModal({
+  roomNo,
+  onClose,
+}: {
+  roomNo: number;
+  onClose: () => void;
+}) {
   const { token, can } = useAuth();
   const { notify } = useToast();
   const { t } = useI18n();
@@ -50,54 +65,51 @@ export default function FolioModal({ roomNo, onClose }: { roomNo: number; onClos
 
   const row = (label: string, value: number, accent = "") => (
     <div className="flex justify-between py-1">
-      <span className="text-muted">{label}</span>
+      <span className="text-muted-foreground">{label}</span>
       <span className={accent}>${value.toFixed(2)}</span>
     </div>
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-6"
-      onClick={onClose}
-    >
-      <div className="card w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-display text-xl text-champagne">
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
             {t("folio")} · {t("lbl_room")} {roomNo}
-          </h3>
-          <button onClick={onClose} className="text-muted hover:text-ivory text-sm">
-            {t("close")}
-          </button>
-        </div>
+          </DialogTitle>
+        </DialogHeader>
 
         {!folio ? (
-          <p className="text-muted text-sm">…</p>
+          <div className="space-y-2">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-5 w-full" />
+            ))}
+          </div>
         ) : (
           <div className="text-sm">
             {row(`${t("f_room")} (${folio.nights}n)`, folio.room_charge)}
             {row(t("f_services"), folio.service_total)}
             {folio.discount > 0 && row("Discount", -folio.discount)}
             {row(t("f_tax"), folio.tax)}
-            <div className="border-t border-white/10 my-2" />
+            <div className="my-2 border-t border-border" />
             {row(t("f_total"), folio.total, "font-semibold")}
-            {row(t("f_paid"), folio.paid, "text-emerald-300")}
-            {row(t("f_balance"), folio.balance, "font-bold text-champagne")}
+            {row(t("f_paid"), folio.paid, "text-emerald-500 dark:text-emerald-300")}
+            {row(t("f_balance"), folio.balance, "font-bold text-[hsl(var(--champagne))]")}
 
             {can("billing:create") && folio.balance > 0 && (
-              <button
-                onClick={pay}
-                disabled={busy}
-                className="mt-4 w-full rounded-xl bg-champagne text-onyx font-semibold py-2.5 hover:brightness-110 disabled:opacity-60"
-              >
+              <Button onClick={pay} disabled={busy} className="mt-4 w-full">
+                <CreditCard />
                 {t("pay")} · ${folio.balance.toFixed(2)}
-              </button>
+              </Button>
             )}
             {folio.balance <= 0 && (
-              <p className="mt-3 text-center text-emerald-300 text-sm">✓ Settled</p>
+              <p className="mt-3 flex items-center justify-center gap-1.5 text-sm text-emerald-500 dark:text-emerald-300">
+                <CheckCircle2 className="h-4 w-4" /> Settled
+              </p>
             )}
           </div>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
