@@ -49,6 +49,9 @@ _TYPE_PATTERN = [
     "presidential",
 ]
 _INHOUSE_ROOMS = [103, 107, 202, 205, 301, 308]
+# Corridor indices that sit away from the elevator (1, 2, 6) and the end
+# stairwell / emergency exit, so they form the quiet zone.
+_QUIET_INDICES = (4, 5, 8, 9)
 
 # (code, name, category, price)
 MENU_ITEMS = [
@@ -125,6 +128,7 @@ def _build_rooms():
                     room_type_code=room_type,
                     floor=floor,
                     near_elevator=near,
+                    quiet_zone=index in _QUIET_INDICES,
                     status="occupied" if occupied else "clean",
                     last_cleaned_at=_REF - dt.timedelta(days=days),
                 )

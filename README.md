@@ -126,6 +126,15 @@ frontendda "Print" tugmasi. Mehmon shu login bilan kirib **o'z portaliga**
 **avtomatik bloklanadi** (`is_active=false` → keyingi login 401). Reception
 ↔ Auth servis-aro chaqiruvlar (`/auth/guest`, `/auth/guest/{id}/deactivate`).
 
+**Xona tanlash (talablar + qo'lda).** Xonalar `quiet_zone` atributiga ega (lift
+`near_elevator`, zinapoya/avariya chiqishidan uzoq). `GET /reception/rooms/free`
+filtrlar bilan bo'sh xonalarni qaytaradi (`floor`, `near_elevator`, `quiet`,
+`room_type`) va tizim tavsiya qilgan eng yaxshi xonani (`recommended`) belgilaydi.
+Check-in ikki rejimda: **avtomatik** (`room_type` + `floor_pref`/`proximity_pref`/
+`quiet_pref` → reyting bo'yicha tavsiya) yoki **qo'lda** (`room_no` override).
+Har ikkalasi xona qatorini `SELECT … FOR UPDATE` bilan qulflaydi; band xona
+tanlansa `409`. Reyting: tinch hudud (so'ralsa) → eng uzoq tozalangan → proximity.
+
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 
 Butun tizim — infratuzilma (Postgres, Redis) + broker + 4 servis + dashboard —

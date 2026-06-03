@@ -48,6 +48,7 @@ def _room_view(room, occupant):
         "room_type": room.room_type_code,
         "floor": room.floor,
         "near_elevator": room.near_elevator,
+        "quiet_zone": room.quiet_zone,
         "status": room.status,
         "last_cleaned_at": cleaned,
         "guest_id": guest_id,

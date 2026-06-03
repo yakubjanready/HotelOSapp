@@ -120,6 +120,27 @@ const DICT: Record<string, Record<Lang, string>> = {
   portal_order: { en: "Order room service", uz: "Buyurtma berish", ru: "Заказать обслуживание" },
   portal_concierge: { en: "Request concierge", uz: "Konsyerj so'rovi", ru: "Запрос консьержа" },
   send: { en: "Send", uz: "Yuborish", ru: "Отправить" },
+  auto_checkin: { en: "Auto check-in", uz: "Avto joylash", ru: "Авто-заселение" },
+  choose_room: { en: "Choose room", uz: "Xona tanlash", ru: "Выбрать номер" },
+  free_rooms: { en: "Free rooms", uz: "Bo'sh xonalar", ru: "Свободные номера" },
+  filter_floor: { en: "Floor", uz: "Qavat", ru: "Этаж" },
+  filter_elevator: { en: "Elevator", uz: "Lift", ru: "Лифт" },
+  filter_stairs: { en: "Stairs", uz: "Zinapoya", ru: "Лестница" },
+  filter_quiet: { en: "Quiet zone", uz: "Tinch hudud", ru: "Тихая зона" },
+  any: { en: "Any", uz: "Farqi yo'q", ru: "Любой" },
+  yes: { en: "Yes", uz: "Ha", ru: "Да" },
+  no: { en: "No", uz: "Yo'q", ru: "Нет" },
+  recommended: { en: "Recommended", uz: "Tavsiya", ru: "Рекомендуется" },
+  prefer_quiet: { en: "Prefer quiet", uz: "Tinchroq", ru: "Тише" },
+  pick_here: { en: "Check in here", uz: "Shu yerga", ru: "Заселить сюда" },
+  near_elevator_short: { en: "Elevator", uz: "Lift", ru: "Лифт" },
+  cleaned: { en: "Cleaned", uz: "Tozalangan", ru: "Убран" },
+  no_free_rooms: { en: "No matching free rooms", uz: "Mos bo'sh xona yo'q", ru: "Нет подходящих номеров" },
+  need_name_first: {
+    en: "Enter the guest name first",
+    uz: "Avval mehmon ismini kiriting",
+    ru: "Сначала введите имя гостя",
+  },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };

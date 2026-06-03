@@ -101,12 +101,19 @@ def _deactivate_guest_account(request, user_id):
 
 
 class CheckinRequest(BaseModel):
-    """Incoming check-in payload from an external actor (front desk UI)."""
+    """Incoming check-in payload from the front desk.
 
-    room_type: str
+    Two modes: provide ``room_no`` to check a specific room in (manual override),
+    or provide ``room_type`` (+ optional preferences) for an automatic best-room
+    assignment. ``room_no`` takes precedence when both are present.
+    """
+
+    room_type: Optional[str] = None
     guest_name: str
     floor_pref: Optional[int] = None
     proximity_pref: Optional[str] = None
+    quiet_pref: Optional[bool] = None
+    room_no: Optional[int] = None
 
 
 class CheckoutRequest(BaseModel):
@@ -147,12 +154,77 @@ class ReceptionService:
             ).all()
             if not candidates:
                 raise RoomNotAvailableError(self._no_room_message(session, room_type))
-            room = self._rank_candidates(candidates, request)[0]
+            room = self._rank_rooms(
+                candidates, request.floor_pref, request.proximity_pref, request.quiet_pref
+            )[0]
             view, event = self._check_in(session, room, room_type, guest_name)
             session.commit()
         self._broker.publish(TOPIC_GUEST_CHECKED_IN, event)
         LOGGER.info("Checked in %s into room %s", view["guest_id"], view["room_no"])
         return view
+
+    def assign_specific_room(self, room_no, guest_name):
+        """Manual override: check a guest into an explicitly chosen room.
+
+        The room row is locked ``FOR UPDATE`` (same guarantee as the automatic
+        path), so two receptionists cannot both grab the same room.
+        """
+        guest_name = validate_guest_name(guest_name)
+        with SessionLocal() as session:
+            valid = set(session.scalars(select(Room.room_no)).all())
+            room_no = validate_room_no(room_no, valid)
+            room = session.scalars(
+                select(Room).where(Room.room_no == room_no).with_for_update()
+            ).one()
+            if room.status != ROOM_CLEAN:
+                raise RoomNotAvailableError(
+                    f"Room {room_no} is not available (status: {room.status})."
+                )
+            view, event = self._check_in(session, room, room.room_type_code, guest_name)
+            session.commit()
+        self._broker.publish(TOPIC_GUEST_CHECKED_IN, event)
+        LOGGER.info("Manually checked in %s into room %s", view["guest_id"], view["room_no"])
+        return view
+
+    def free_rooms(self, floor=None, near_elevator=None, quiet=None, room_type=None):
+        """Return free (clean) rooms matching the filters, marking the best pick."""
+        with SessionLocal() as session:
+            query = select(Room).where(Room.status == ROOM_CLEAN)
+            if floor is not None:
+                query = query.where(Room.floor == floor)
+            if near_elevator is not None:
+                query = query.where(Room.near_elevator == near_elevator)
+            if quiet is not None:
+                query = query.where(Room.quiet_zone == quiet)
+            if room_type is not None:
+                query = query.where(Room.room_type_code == room_type)
+            rooms = session.scalars(query).all()
+            # Recommendation honours the active filters as soft preferences.
+            ranked = self._rank_rooms(
+                rooms,
+                floor_pref=floor,
+                proximity_pref=PROXIMITY_ELEVATOR if near_elevator else None,
+                quiet_pref=quiet,
+            )
+            recommended = ranked[0].room_no if ranked else None
+            views = [
+                self._free_view(room, room.room_no == recommended)
+                for room in sorted(rooms, key=lambda r: r.room_no)
+            ]
+            return {"rooms": views, "recommended_room_no": recommended}
+
+    def _free_view(self, room, recommended):
+        """Return one free room as a dict for the front-desk browser."""
+        cleaned = room.last_cleaned_at.isoformat() if room.last_cleaned_at else None
+        return {
+            "room_no": room.room_no,
+            "room_type": room.room_type_code,
+            "floor": room.floor,
+            "near_elevator": room.near_elevator,
+            "quiet_zone": room.quiet_zone,
+            "last_cleaned_at": cleaned,
+            "recommended": recommended,
+        }
 
     def _check_in(self, session, room, room_type, guest_name):
         """Create the guest + reservation, occupy the room; return (view, event)."""
@@ -191,21 +263,31 @@ class ReceptionService:
             raise ValidationError(f"Unknown room type: {value!r}")
         return value
 
-    def _rank_candidates(self, candidates, request):
-        """Steps 4-6: longest-clean first, preferred floor if possible, proximity tie-break."""
-        pool = self._apply_floor_pref(candidates, request.floor_pref)
-        return sorted(pool, key=lambda room: self._rank_key(room, request.proximity_pref))
+    def _rank_rooms(self, rooms, floor_pref=None, proximity_pref=None, quiet_pref=None):
+        """Rank candidate rooms best-first by the front-desk selection algorithm.
+
+        Order of preference: a quiet room when one is wanted, then the
+        longest-since-cleaned room (freshness rotation), then the preferred
+        proximity (elevator/stairs). A preferred floor isolates that floor first.
+        """
+        pool = self._apply_floor_pref(rooms, floor_pref)
+
+        def key(room):
+            quiet_rank = (0 if room.quiet_zone else 1) if quiet_pref else 0
+            return (
+                quiet_rank,
+                room.last_cleaned_at or _MIN_DT,
+                self._proximity_rank(room, proximity_pref),
+            )
+
+        return sorted(pool, key=key)
 
     def _apply_floor_pref(self, rooms, floor_pref):
-        """Step 5: isolate the preferred floor, falling back to all rooms."""
+        """Isolate the preferred floor, falling back to all rooms if none match."""
         if floor_pref is None:
             return rooms
         same_floor = [room for room in rooms if room.floor == floor_pref]
         return same_floor if same_floor else rooms
-
-    def _rank_key(self, room, proximity_pref):
-        """Sort key: (oldest last_cleaned first, then proximity rank)."""
-        return (room.last_cleaned_at or _MIN_DT, self._proximity_rank(room, proximity_pref))
 
     def _proximity_rank(self, room, proximity_pref):
         """Step 6 tie-breaker: 0 for the preferred proximity, 1 otherwise."""
@@ -409,6 +491,7 @@ class ReceptionService:
             "room_type": room.room_type_code,
             "floor": room.floor,
             "near_elevator": room.near_elevator,
+            "quiet_zone": room.quiet_zone,
             "status": room.status,
             "last_cleaned_at": cleaned,
             "guest_id": guest_id,
@@ -445,14 +528,31 @@ def _build_receipt(view, account):
     }
 
 
+@app.get("/rooms/free")
+def free_rooms(
+    floor: Optional[int] = None,
+    near_elevator: Optional[bool] = None,
+    quiet: Optional[bool] = None,
+    room_type: Optional[str] = None,
+    _=Depends(require_permission("frontdesk:view")),
+):
+    """List free rooms (filterable) with the system's recommended pick marked."""
+    return {"ok": True, **service.free_rooms(floor, near_elevator, quiet, room_type)}
+
+
 @app.post("/checkin")
 def checkin(
     body: CheckinRequest,
     http_request: Request,
     _=Depends(require_permission("frontdesk:create")),
 ):
-    """Assign a room, issue a temporary guest account, and return a receipt."""
-    view = service.assign_room(body)
+    """Assign a room (auto or manual), issue a guest account, and return a receipt."""
+    if body.room_no is not None:
+        view = service.assign_specific_room(body.room_no, body.guest_name)  # manual override
+    elif body.room_type is not None:
+        view = service.assign_room(body)  # automatic best-room recommendation
+    else:
+        raise ValidationError("Provide a room_type (automatic) or a room_no (manual).")
     account = _provision_guest_account(http_request, view["guest_name"], view["room_no"])
     if account is not None:
         service.attach_guest_account(view["reservation_id"], account["user_id"], account["login"])

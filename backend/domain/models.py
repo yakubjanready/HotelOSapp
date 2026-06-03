@@ -49,6 +49,8 @@ class Room(Base):
     room_type_code: Mapped[str] = mapped_column(ForeignKey("room_types.code"), index=True)
     floor: Mapped[int] = mapped_column(Integer)
     near_elevator: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Quiet zone: away from the elevator, stairwell, and emergency exit.
+    quiet_zone: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(20), default="clean", index=True)
     last_cleaned_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
