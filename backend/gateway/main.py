@@ -34,6 +34,8 @@ LOGGER = get_logger(__name__)
 # first path segment -> (upstream base URL, strip the segment before proxying?)
 ROUTES = {
     "auth": ("http://auth:8001", False),
+    "users": ("http://auth:8001", False),  # super-admin user management (auth-owned)
+    "roles": ("http://auth:8001", False),  # assignable roles for the user console
     "reception": ("http://reception:9001", True),
     "housekeeping": ("http://housekeeping:9002", True),
     "roomservice": ("http://room-service:9003", True),

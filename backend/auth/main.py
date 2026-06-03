@@ -16,14 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from common.config import get_settings
 from common.constants import AUTH_SERVICE_PORT, BIND_HOST
 from common.db import get_session
-from common.errors import AuthError, NotFoundError
+from common.errors import AuthError, ForbiddenError, NotFoundError, ValidationError
 from common.jwt_utils import create_access_token, create_refresh_token, decode_token, ensure_keys
 from common.logging_config import get_logger
-from common.passwords import verify_password
-from common.rbac import get_current_claims
+from common.passwords import hash_password, verify_password
+from common.rbac import get_current_claims, require_permission
 from common.redis_client import get_redis
 from common.rest import install_exception_handlers
-from auth.models import User
+from auth.models import Role, User
 
 LOGGER = get_logger(__name__)
 _REFRESH_PREFIX = "refresh:"
@@ -40,6 +40,24 @@ class TokenIn(BaseModel):
     """A request carrying a refresh token (refresh / logout)."""
 
     refresh_token: str
+
+
+class UserCreateIn(BaseModel):
+    """Super-admin payload to create a user account."""
+
+    email: str
+    full_name: str
+    password: str
+    role: str  # role name, e.g. "technician"
+
+
+class UserUpdateIn(BaseModel):
+    """Super-admin payload to edit a user. Every field is optional (partial update)."""
+
+    full_name: str | None = None
+    role: str | None = None  # reassign role by name
+    is_active: bool | None = None
+    password: str | None = None  # reset password
 
 
 app = FastAPI(title="HotelOS Auth Service")
@@ -76,6 +94,28 @@ def _user_view(user, permissions):
         "role_label": user.role.label,
         "permissions": permissions,
     }
+
+
+def _admin_user_view(user):
+    """Management view of a user for the super-admin console (no password hash)."""
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "full_name": user.full_name,
+        "role": user.role.name,
+        "role_label": user.role.label,
+        "is_active": user.is_active,
+        "created_at": user.created_at.isoformat(),
+        "updated_at": user.updated_at.isoformat(),
+    }
+
+
+async def _role_by_name(session, name):
+    """Look up a role by its name, or raise a validation error."""
+    role = await session.scalar(select(Role).where(Role.name == name))
+    if role is None:
+        raise ValidationError(f"Unknown role: {name}")
+    return role
 
 
 async def _issue_tokens(user):
@@ -139,6 +179,121 @@ async def me(claims=Depends(get_current_claims), session: AsyncSession = Depends
     if user is None:
         raise NotFoundError("User not found.")
     return {"ok": True, "user": _user_view(user, user.permission_codes())}
+
+
+# -- user management (super-admin) ------------------------------------------
+# Reached through the gateway, so every mutation below is written to audit_logs
+# automatically. Guarded by users:* — only the super-admin (wildcard) holds it;
+# the manager role deliberately does not.
+@app.get("/roles")
+async def list_roles(
+    _=Depends(require_permission("users:view")),
+    session: AsyncSession = Depends(get_session),
+):
+    """List assignable roles (name + label) for the user-management UI."""
+    roles = (await session.scalars(select(Role).order_by(Role.id))).all()
+    return {"ok": True, "roles": [{"name": r.name, "label": r.label} for r in roles]}
+
+
+@app.get("/users")
+async def list_users(
+    _=Depends(require_permission("users:view")),
+    session: AsyncSession = Depends(get_session),
+):
+    """List every user account (management view)."""
+    users = (await session.scalars(select(User).order_by(User.created_at))).all()
+    return {"ok": True, "users": [_admin_user_view(u) for u in users]}
+
+
+@app.post("/users")
+async def create_user(
+    body: UserCreateIn,
+    _=Depends(require_permission("users:create")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Create a new user account and assign it a role."""
+    email = body.email.strip().lower()
+    if not email or "@" not in email:
+        raise ValidationError("A valid email is required.")
+    if len(body.password) < 8:
+        raise ValidationError("Password must be at least 8 characters.")
+    if await _user_by_email(session, email) is not None:
+        raise ValidationError("Email is already in use.")
+    role = await _role_by_name(session, body.role)
+    user = User(
+        email=email,
+        full_name=body.full_name.strip(),
+        password_hash=hash_password(body.password),
+        role=role,
+    )
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+    LOGGER.info("User created: %s (%s)", user.email, role.name)
+    return {"ok": True, "user": _admin_user_view(user)}
+
+
+@app.patch("/users/{user_id}")
+async def update_user(
+    user_id: str,
+    body: UserUpdateIn,
+    claims=Depends(require_permission("users:update")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Edit a user: rename, reassign role, activate/block, or reset password."""
+    user = await _user_by_id(session, user_id)
+    if user is None:
+        raise NotFoundError("User not found.")
+    if str(user.id) == claims.get("sub") and body.is_active is False:
+        raise ForbiddenError("You cannot block your own account.")
+    if body.full_name is not None:
+        user.full_name = body.full_name.strip()
+    if body.role is not None:
+        user.role = await _role_by_name(session, body.role)
+    if body.is_active is not None:
+        user.is_active = body.is_active
+    if body.password is not None:
+        if len(body.password) < 8:
+            raise ValidationError("Password must be at least 8 characters.")
+        user.password_hash = hash_password(body.password)
+    await session.commit()
+    await session.refresh(user)
+    LOGGER.info("User updated: %s", user.email)
+    return {"ok": True, "user": _admin_user_view(user)}
+
+
+async def _set_active(session, claims, user_id, active):
+    """Shared helper for the activate/block convenience endpoints."""
+    user = await _user_by_id(session, user_id)
+    if user is None:
+        raise NotFoundError("User not found.")
+    if not active and str(user.id) == claims.get("sub"):
+        raise ForbiddenError("You cannot block your own account.")
+    user.is_active = active
+    await session.commit()
+    await session.refresh(user)
+    LOGGER.info("User %s: %s", "activated" if active else "blocked", user.email)
+    return {"ok": True, "user": _admin_user_view(user)}
+
+
+@app.post("/users/{user_id}/activate")
+async def activate_user(
+    user_id: str,
+    claims=Depends(require_permission("users:update")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Re-activate a blocked account."""
+    return await _set_active(session, claims, user_id, True)
+
+
+@app.post("/users/{user_id}/block")
+async def block_user(
+    user_id: str,
+    claims=Depends(require_permission("users:update")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Block (deactivate) an account; the user can no longer log in."""
+    return await _set_active(session, claims, user_id, False)
 
 
 @app.get("/health")

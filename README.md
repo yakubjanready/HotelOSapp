@@ -83,9 +83,28 @@ TOKEN=$(curl -s localhost:8080/auth/login \
 curl -s localhost:8080/reception/rooms -H "Authorization: Bearer $TOKEN"
 ```
 
-Demo hisoblar (faqat dev): `superadmin@hotelos.dev / Admin!2026`,
-`manager@hotelos.dev / Manager!2026`, `reception@hotelos.dev / Reception!2026`,
-… (jami 10 rol; to'liq ro'yxat `backend/auth/seed.py` da).
+Demo hisoblar (faqat dev — parollar `backend/auth/seed.py` da, manba shu):
+
+| Email | Parol | Rol |
+| --- | --- | --- |
+| `superadmin@hotelos.dev` | `Admin!2026` | Super Admin — barcha huquqlar, foydalanuvchi boshqaruvi |
+| `manager@hotelos.dev` | `Manager!2026` | General Manager — **faqat ko'rish**: hisobot/statistika/monitoring + ogohlantirish |
+| `reception@hotelos.dev` | `Reception!2026` | Receptionist |
+| `housekeeping@hotelos.dev` | `House!2026` | Housekeeping Supervisor |
+| `cleaner@hotelos.dev` · `cleaner2@…` · `cleaner3@…` | `Cleaner!2026` · `Cleaner2!2026` · `Cleaner3!2026` | Housekeeper (3 ta) |
+| `maintenance@hotelos.dev` | `Maint!2026` | Maintenance Supervisor |
+| `technician@hotelos.dev` · `technician2@…` · `technician3@…` | `Tech!2026` · `Tech2!2026` · `Tech3!2026` | Technician (3 ta) |
+| `roomservice@hotelos.dev` · `kitchen@…` · `kitchen2@…` | `Service!2026` · `Kitchen!2026` · `Kitchen2!2026` | Room Service / oshxona (3 ta) |
+| `concierge@hotelos.dev` | `Concierge!2026` | Concierge |
+| `guest@hotelos.dev` | `Guest!2026` | Guest |
+
+**Rollar va huquqlar.** *Super Admin* istalgan hisobni yaratadi/tahrirlaydi/
+faollashtiradi/bloklaydi va rol tayinlaydi (`users:*`, faqat unda). *Manager*
+operatsion mutatsiya qila olmaydi — faqat `:view` + `reports/audit/dashboard` +
+`notifications:create` (ogohlantirish). **Immutability:** xodim bajargan ish
+(`work_logs`) va yuklangan fotolar (`photos`) — append-only; ularda
+update/delete hech bir rolda yo'q (super-admin wildcard ham bloklanadi —
+`common/rbac.py`). Har bir mutatsiya gateway orqali `audit_logs` ga yoziladi.
 
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 

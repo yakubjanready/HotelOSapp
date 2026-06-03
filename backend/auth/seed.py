@@ -16,6 +16,12 @@ from auth.models import Permission, Role, User
 LOGGER = get_logger(__name__)
 
 ACTIONS = ("view", "create", "update", "delete")
+
+# Append-only modules: staff-completed work logs and uploaded photos are
+# immutable evidence, so only ``view`` and ``create`` codes ever exist for them.
+# ``update``/``delete`` are additionally hard-denied in :mod:`common.rbac`.
+APPEND_ONLY_ACTIONS = ("view", "create")
+
 MODULES = (
     "users",
     "settings",
@@ -34,33 +40,67 @@ MODULES = (
     "reports",
     "video",
     "messaging",
+    "photos",
+    "work_logs",
 )
+
+# A module's grantable actions (defaults to every action).
+MODULE_ACTIONS = {
+    "photos": APPEND_ONLY_ACTIONS,
+    "work_logs": APPEND_ONLY_ACTIONS,
+}
+
+
+def _actions_for(module):
+    """Return the grantable actions for a module (append-only modules are limited)."""
+    return MODULE_ACTIONS.get(module, ACTIONS)
 
 
 def _all(module):
-    """Return every action code for a module (e.g. reservations:view…delete)."""
-    return [f"{module}:{action}" for action in ACTIONS]
+    """Return every grantable action code for a module (e.g. housekeeping:view…delete)."""
+    return [f"{module}:{action}" for action in _actions_for(module)]
+
+
+# Read-only ``module:view`` codes a monitoring role (manager) is granted across
+# the operational surface — enough to observe everything, mutate nothing.
+_MONITOR_VIEWS = [
+    f"{module}:view"
+    for module in (
+        "reservations",
+        "frontdesk",
+        "billing",
+        "housekeeping",
+        "roomservice",
+        "menu",
+        "maintenance",
+        "concierge",
+        "notifications",
+        "messaging",
+        "video",
+        "photos",
+        "work_logs",
+    )
+]
+
+# Append-only evidence rights granted to hands-on staff: they may view and add
+# work logs / photos, but never edit or remove them.
+_STAFF_EVIDENCE = ["photos:view", "photos:create", "work_logs:view", "work_logs:create"]
 
 
 # (name, label, is_superuser, [permission codes])
 ROLES = [
     ("super_admin", "Super Admin", True, []),
     (
+        # Manager: oversight only — reports, statistics, monitoring, and the
+        # ability to raise a warning/alert (notifications:create). Carries NO
+        # operational create/update/delete and NO users:* (that is super-admin
+        # only). Staff work logs and photos are view-only (immutability).
         "general_manager",
         "General Manager",
         False,
-        _all("reservations")
-        + _all("frontdesk")
-        + _all("billing")
-        + _all("housekeeping")
-        + _all("roomservice")
-        + _all("menu")
-        + _all("maintenance")
-        + _all("concierge")
-        + _all("notifications")
-        + _all("messaging")
-        + _all("video")
-        + ["dashboard:view", "reports:view", "audit:view"],
+        _MONITOR_VIEWS
+        + ["dashboard:view", "reports:view", "audit:view"]
+        + ["notifications:create"],  # warning/alert channel ("ogohlantirish")
     ),
     (
         "receptionist",
@@ -88,9 +128,14 @@ ROLES = [
         "housekeeping_supervisor",
         "Housekeeping Supervisor",
         False,
-        _all("housekeeping") + ["dashboard:view"],
+        _all("housekeeping") + ["dashboard:view"] + _STAFF_EVIDENCE,
     ),
-    ("housekeeper", "Housekeeper", False, ["housekeeping:view", "housekeeping:update"]),
+    (
+        "housekeeper",
+        "Housekeeper",
+        False,
+        ["housekeeping:view", "housekeeping:update"] + _STAFF_EVIDENCE,
+    ),
     (
         "room_service",
         "Room Service",
@@ -101,15 +146,21 @@ ROLES = [
             "roomservice:update",
             "menu:view",
             "dashboard:view",
-        ],
+        ]
+        + _STAFF_EVIDENCE,
     ),
     (
         "maintenance_supervisor",
         "Maintenance Supervisor",
         False,
-        _all("maintenance") + ["dashboard:view"],
+        _all("maintenance") + ["dashboard:view"] + _STAFF_EVIDENCE,
     ),
-    ("technician", "Technician", False, ["maintenance:view", "maintenance:update"]),
+    (
+        "technician",
+        "Technician",
+        False,
+        ["maintenance:view", "maintenance:update"] + _STAFF_EVIDENCE,
+    ),
     (
         "concierge",
         "Concierge",
@@ -160,6 +211,16 @@ USERS = [
     ("technician@hotelos.dev", "Field Technician", "Tech!2026", "technician"),
     ("concierge@hotelos.dev", "Concierge", "Concierge!2026", "concierge"),
     ("guest@hotelos.dev", "Hotel Guest", "Guest!2026", "guest"),
+    # --- Worker bench: a realistic crew so assignment/rotation has bodies. ---
+    # Housekeeping cleaners (3 total with cleaner@ above).
+    ("cleaner2@hotelos.dev", "Cleaner — Bahodir", "Cleaner2!2026", "housekeeper"),
+    ("cleaner3@hotelos.dev", "Cleaner — Dilnoza", "Cleaner3!2026", "housekeeper"),
+    # Maintenance technicians (3 total with technician@ above).
+    ("technician2@hotelos.dev", "Technician — Sardor", "Tech2!2026", "technician"),
+    ("technician3@hotelos.dev", "Technician — Jasur", "Tech3!2026", "technician"),
+    # Kitchen / room-service staff (3 total with roomservice@ above).
+    ("kitchen@hotelos.dev", "Kitchen Staff — Aziza", "Kitchen!2026", "room_service"),
+    ("kitchen2@hotelos.dev", "Kitchen Staff — Rustam", "Kitchen2!2026", "room_service"),
 ]
 
 
@@ -167,7 +228,7 @@ async def _seed_permissions(session):
     """Insert every module:action permission that does not exist yet."""
     existing = {p.code: p for p in (await session.scalars(select(Permission))).all()}
     for module in MODULES:
-        for action in ACTIONS:
+        for action in _actions_for(module):
             code = f"{module}:{action}"
             if code not in existing:
                 session.add(Permission(code=code, module=module, action=action))

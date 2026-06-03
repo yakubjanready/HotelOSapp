@@ -73,6 +73,28 @@ const DICT: Record<string, Record<Lang, string>> = {
   call_concierge: { en: "Call", uz: "Qo'ng'iroq", ru: "Звонок" },
   incoming_call: { en: "Incoming call from", uz: "Kelayotgan qo'ng'iroq:", ru: "Входящий звонок от" },
   join: { en: "Join", uz: "Qo'shilish", ru: "Присоединиться" },
+  users: { en: "Users", uz: "Foydalanuvchilar", ru: "Пользователи" },
+  add_user: { en: "Add user", uz: "Foydalanuvchi qo'shish", ru: "Добавить" },
+  edit_user: { en: "Edit user", uz: "Tahrirlash", ru: "Редактировать" },
+  full_name: { en: "Full name", uz: "To'liq ism", ru: "Полное имя" },
+  role: { en: "Role", uz: "Rol", ru: "Роль" },
+  status: { en: "Status", uz: "Holat", ru: "Статус" },
+  active: { en: "Active", uz: "Faol", ru: "Активен" },
+  blocked: { en: "Blocked", uz: "Bloklangan", ru: "Заблокирован" },
+  block: { en: "Block", uz: "Bloklash", ru: "Заблокировать" },
+  activate: { en: "Activate", uz: "Faollashtirish", ru: "Активировать" },
+  edit: { en: "Edit", uz: "Tahrir", ru: "Изм." },
+  save: { en: "Save", uz: "Saqlash", ru: "Сохранить" },
+  create: { en: "Create", uz: "Yaratish", ru: "Создать" },
+  pwd_reset_opt: {
+    en: "New password (optional)",
+    uz: "Yangi parol (ixtiyoriy)",
+    ru: "Новый пароль (необязательно)",
+  },
+  no_users: { en: "No users", uz: "Foydalanuvchi yo'q", ru: "Нет пользователей" },
+  user_created: { en: "User created", uz: "Foydalanuvchi yaratildi", ru: "Пользователь создан" },
+  user_saved: { en: "Changes saved", uz: "O'zgarishlar saqlandi", ru: "Изменения сохранены" },
+  actions: { en: "Actions", uz: "Amallar", ru: "Действия" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };
