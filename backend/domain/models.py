@@ -259,6 +259,29 @@ class Setting(Base):
 
 
 # ---------------------------------------------------------------------------
+# Media-owned: media_assets (immutable photo evidence)
+# ---------------------------------------------------------------------------
+class MediaAsset(Base):
+    """An uploaded photo (task evidence). Append-only: never updated or deleted.
+
+    ``object_key`` is the key in the storage backend (MinIO bucket or local
+    volume); ``owner_id`` is the uploading staff member's user id.
+    """
+
+    __tablename__ = "media_assets"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[str] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    content_type: Mapped[str] = mapped_column(String(60))
+    byte_size: Mapped[int] = mapped_column(Integer)
+    object_key: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+
+
+# ---------------------------------------------------------------------------
 # Video-owned: video_sessions
 # ---------------------------------------------------------------------------
 class VideoSession(Base):

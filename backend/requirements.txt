@@ -20,3 +20,7 @@ pyjwt[crypto]
 
 # HTTP client (gateway proxy + integration adapters)
 httpx
+
+# Media: multipart upload parsing + S3-compatible object storage (MinIO)
+python-multipart
+minio

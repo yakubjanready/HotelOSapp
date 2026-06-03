@@ -80,6 +80,22 @@ services:
       - "7882:7882/udp"
     restart: unless-stopped
 
+  # ---- MinIO (S3-compatible object storage for photo evidence) -----------
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-hotelos}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-hotelos-minio-secret}
+    ports:
+      # Host 9000 is the broker; expose MinIO's S3 API on 9090 and console 9091.
+      # Services reach it on the compose network as "minio:9000".
+      - "9090:9000"
+      - "9091:9001"
+    volumes:
+      - miniodata:/data
+    restart: unless-stopped
+
   # ---- custom message broker (event bus) ---------------------------------
   broker:
     build:
@@ -158,6 +174,8 @@ services:
         condition: service_started
       concierge:
         condition: service_started
+      media:
+        condition: service_started
     volumes:
       - ./infra/keys:/app/infra/keys:ro
     healthcheck:
@@ -216,6 +234,27 @@ services:
     ports:
       - "9100:9100"
 
+  # ---- media (immutable photo evidence; MinIO or local volume) -----------
+  media:
+    <<: *app
+    command: python -m services.media
+    ports:
+      - "9400:9400"
+    depends_on:
+      broker:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      seeder:
+        condition: service_completed_successfully
+      auth:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    volumes:
+      - ./infra/keys:/app/infra/keys:ro
+      - mediadata:/app/media  # local fallback when MinIO is unavailable
+
   # ---- notifications worker (no HTTP; consumes events) -------------------
   notifications:
     <<: *app-db
@@ -240,3 +279,5 @@ services:
 
 volumes:
   pgdata:
+  miniodata:
+  mediadata:

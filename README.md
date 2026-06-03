@@ -106,6 +106,16 @@ operatsion mutatsiya qila olmaydi — faqat `:view` + `reports/audit/dashboard` 
 update/delete hech bir rolda yo'q (super-admin wildcard ham bloklanadi —
 `common/rbac.py`). Har bir mutatsiya gateway orqali `audit_logs` ga yoziladi.
 
+**Foto dalil (media servisi).** Xodim bajargan ish uchun foto yuklaydi:
+`POST /media` (multipart, faqat rasm — `jpeg/png/webp/gif`, ≤10 MiB, content-type
++ kengaytma + magic-byte tekshiruvi) → `{media_id, url}`. `GET /media/{id}` —
+ko'rish (admin/manager/super-admin va yuklagan xodim). **DELETE yo'q** — fotolar
+o'zgarmas. Yozuvlar `media_assets` jadvalida (`id, owner_id, kind, content_type,
+byte_size, object_key, created_at`); baytlar **MinIO** (S3-mos) bucketida
+saqlanadi, MinIO mavjud bo'lmasa servis avtomatik lokal volume'ga o'tadi
+(`MEDIA_BACKEND`, kalitlar `.env`da). Yuklash `photos:create` (xodim),
+ko'rish `photos:view`.
+
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 
 Butun tizim — infratuzilma (Postgres, Redis) + broker + 4 servis + dashboard —

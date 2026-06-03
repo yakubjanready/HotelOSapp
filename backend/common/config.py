@@ -47,6 +47,18 @@ class Settings(BaseSettings):
     google_maps_api_key: str = ""
     exchangerate_api_key: str = ""
 
+    # -- media storage (photo evidence) ------------------------------------
+    # "minio" uses the S3-compatible MinIO container; if it is unreachable the
+    # media service transparently falls back to "local" filesystem storage
+    # (a Docker volume), keeping the zero-credentials promise.
+    media_backend: str = "minio"  # "minio" | "local"
+    media_local_dir: str = "/app/media"
+    minio_endpoint: str = "minio:9000"  # host:port on the compose network
+    minio_access_key: str = "hotelos"
+    minio_secret_key: str = "hotelos-minio-secret"
+    minio_bucket: str = "hotelos-media"
+    minio_secure: bool = False  # plain HTTP inside the compose network
+
 
 @lru_cache
 def get_settings():

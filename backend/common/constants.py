@@ -120,6 +120,7 @@ AUTH_SERVICE_PORT = 8001
 API_GATEWAY_PORT = 8080
 ADMIN_SERVICE_PORT = 9300
 VIDEO_SERVICE_PORT = 9100
+MEDIA_SERVICE_PORT = 9400
 
 SERVICE_PORTS = {
     "reservation": RESERVATION_SERVICE_PORT,
@@ -251,3 +252,30 @@ ISSUE_ID_PREFIX = "M"
 # ---------------------------------------------------------------------------
 # Simulated time a cleaning takes between the CLEANING and CLEAN status events.
 CLEAN_DURATION_SECONDS = 1.0
+
+# ---------------------------------------------------------------------------
+# Media / photo evidence (immutable, append-only)
+# ---------------------------------------------------------------------------
+# Uploaded task-evidence photos are validated by content type, extension, and
+# magic bytes, and capped in size. They are write-once: no delete endpoint
+# exists and photos:delete is hard-denied for every role (see common.rbac).
+MEDIA_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB per photo
+MEDIA_DEFAULT_KIND = "task_evidence"
+
+# Accepted image content types -> canonical file extension.
+MEDIA_ALLOWED_TYPES = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+}
+
+# Leading magic bytes that must match the declared content type (anti-spoofing).
+# Each entry is a list of acceptable prefixes; WEBP is checked separately
+# because its signature is "RIFF....WEBP" (bytes 0-3 and 8-11).
+MEDIA_MAGIC = {
+    "image/jpeg": [b"\xff\xd8\xff"],
+    "image/png": [b"\x89PNG\r\n\x1a\n"],
+    "image/gif": [b"GIF87a", b"GIF89a"],
+    "image/webp": [],  # validated via _is_webp in the media service
+}
