@@ -68,6 +68,18 @@ services:
       retries: 15
     restart: unless-stopped
 
+  # ---- LiveKit (self-hosted WebRTC SFU for video calls) ------------------
+  livekit:
+    image: livekit/livekit-server:latest
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes:
+      - ./infra/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    restart: unless-stopped
+
   # ---- custom message broker (event bus) ---------------------------------
   broker:
     build:
@@ -132,6 +144,8 @@ services:
         condition: service_healthy
       admin:
         condition: service_started
+      video:
+        condition: service_started
       reception:
         condition: service_started
       housekeeping:
@@ -195,6 +209,12 @@ services:
     command: python -m services.admin
     ports:
       - "9300:9300"
+
+  video:
+    <<: *app-db
+    command: python -m services.video
+    ports:
+      - "9100:9100"
 
   # ---- notifications worker (no HTTP; consumes events) -------------------
   notifications:

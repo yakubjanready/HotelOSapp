@@ -43,6 +43,7 @@ ROUTES = {
     "reports": ("http://admin:9300", False),
     "audit": ("http://admin:9300", False),
     "settings": ("http://admin:9300", False),
+    "video": ("http://video:9100", False),
 }
 
 # Mutating methods are recorded in the audit log (read methods are not).

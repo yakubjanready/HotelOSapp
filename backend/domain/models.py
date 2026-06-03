@@ -256,3 +256,20 @@ class Setting(Base):
 
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
     value: Mapped[str] = mapped_column(String(300), default="")
+
+
+# ---------------------------------------------------------------------------
+# Video-owned: video_sessions
+# ---------------------------------------------------------------------------
+class VideoSession(Base):
+    """A video call session (LiveKit room) and its participants/timing."""
+
+    __tablename__ = "video_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    room: Mapped[str] = mapped_column(String(120), index=True)
+    caller: Mapped[str] = mapped_column(String(120))
+    target_role: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(20), default="active", index=True)
+    started_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    ended_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))

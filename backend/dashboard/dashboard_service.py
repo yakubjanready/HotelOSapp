@@ -53,6 +53,8 @@ from common.constants import (
     TOPIC_ORDER_STATUS_CHANGED,
     TOPIC_ROOM_STATUS_CHANGED,
     TOPIC_ROOM_VACATED,
+    TOPIC_VIDEO_CALL_ENDED,
+    TOPIC_VIDEO_CALL_REQUESTED,
 )
 from common.errors import AuthError
 from common.logging_config import get_logger
@@ -79,6 +81,7 @@ class DashboardState:
         self._orders = {}  # order_id -> order view
         self._issues = {}  # issue_id -> issue view
         self._concierge = {}  # request_id -> concierge request view
+        self._calls = {}  # room -> incoming video call view
         self._guests = {}  # room_no -> guest record (internal; holds full_name)
         self._load_initial_rooms()
         self._handlers = {
@@ -92,6 +95,8 @@ class DashboardState:
             TOPIC_MAINTENANCE_RESOLVED: self._on_issue_resolved,
             TOPIC_CONCIERGE_REQUESTED: self._on_concierge,
             TOPIC_CONCIERGE_UPDATED: self._on_concierge,
+            TOPIC_VIDEO_CALL_REQUESTED: self._on_video_requested,
+            TOPIC_VIDEO_CALL_ENDED: self._on_video_ended,
         }
 
     def _load_initial_rooms(self):
@@ -147,6 +152,7 @@ class DashboardState:
                 "orders": orders,
                 "issues": issues,
                 "concierge": concierge,
+                "calls": [dict(call) for call in self._calls.values()],
                 "stats": self._compute_stats(rooms, orders, issues, concierge),
             }
 
@@ -287,6 +293,20 @@ class DashboardState:
             "status": payload.get("status"),
             "details": payload.get("details", ""),
         }
+
+    def _on_video_requested(self, payload):
+        """Track an incoming video call."""
+        room = payload.get("room")
+        if room:
+            self._calls[room] = {
+                "room": room,
+                "caller_name": payload.get("caller_name"),
+                "target_role": payload.get("target_role"),
+            }
+
+    def _on_video_ended(self, payload):
+        """Drop a finished video call."""
+        self._calls.pop(payload.get("room"), None)
 
 
 class ConnectionManager:

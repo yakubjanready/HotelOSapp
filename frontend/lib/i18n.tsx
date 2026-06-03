@@ -70,6 +70,9 @@ const DICT: Record<string, Record<Lang, string>> = {
   kpi_revenue: { en: "Revenue", uz: "Daromad", ru: "Выручка" },
   audit_log: { en: "Audit Log", uz: "Audit jurnali", ru: "Журнал аудита" },
   settings_title: { en: "Settings", uz: "Sozlamalar", ru: "Настройки" },
+  call_concierge: { en: "Call", uz: "Qo'ng'iroq", ru: "Звонок" },
+  incoming_call: { en: "Incoming call from", uz: "Kelayotgan qo'ng'iroq:", ru: "Входящий звонок от" },
+  join: { en: "Join", uz: "Qo'shilish", ru: "Присоединиться" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };

@@ -39,12 +39,14 @@ type Concierge = {
   status: string;
   details: string;
 };
+type Call = { room: string; caller_name: string; target_role: string };
 type Stats = Record<string, number>;
 type State = {
   rooms: Room[];
   orders: Order[];
   issues: Issue[];
   concierge: Concierge[];
+  calls: Call[];
   stats: Stats;
 };
 
@@ -111,6 +113,22 @@ export default function DashboardPage() {
     else notify(res.data?.error || `Error ${res.status}`, "err");
   }
 
+  async function startCall(target: string) {
+    const res = await api("/video/call", { method: "POST", token, body: { target_role: target } });
+    if (res.ok) {
+      sessionStorage.setItem("hotelos.call", JSON.stringify(res.data));
+      router.push("/call");
+    } else notify(res.data?.error || `Error ${res.status}`, "err");
+  }
+
+  async function joinCall(room: string) {
+    const res = await api("/video/token", { method: "POST", token, body: { room } });
+    if (res.ok) {
+      sessionStorage.setItem("hotelos.call", JSON.stringify(res.data));
+      router.push("/call");
+    } else notify(res.data?.error || `Error ${res.status}`, "err");
+  }
+
   const canRooms = can("frontdesk:view") || can("housekeeping:view");
   const canOrders = can("roomservice:view");
   const canIssues = can("maintenance:view");
@@ -137,6 +155,14 @@ export default function DashboardPage() {
             <div className="text-sm">{user.full_name}</div>
             <div className="text-[11px] text-champagne">{user.role_label}</div>
           </div>
+          {can("video:create") && (
+            <button
+              onClick={() => startCall("concierge")}
+              className="text-xs rounded-lg bg-white/5 px-3 py-2 hover:bg-white/10"
+            >
+              📞 {t("call_concierge")}
+            </button>
+          )}
           {(can("reports:view") || can("audit:view") || can("settings:view")) && (
             <Link
               href="/admin"
@@ -159,6 +185,27 @@ export default function DashboardPage() {
       </header>
 
       <div className="p-6 max-w-7xl mx-auto space-y-7">
+        {can("video:create") && state && (state.calls ?? []).length > 0 && (
+          <div className="space-y-2">
+            {(state.calls ?? []).map((c) => (
+              <div
+                key={c.room}
+                className="card p-3 flex items-center gap-3 border-l-4 border-l-emerald-500"
+              >
+                <span className="text-lg animate-pulse">📞</span>
+                <span className="flex-1 text-sm">
+                  {t("incoming_call")} <b>{c.caller_name}</b> → {c.target_role}
+                </span>
+                <button
+                  onClick={() => joinCall(c.room)}
+                  className="rounded-lg bg-emerald-600 text-white text-xs px-3 py-1.5 hover:brightness-110"
+                >
+                  {t("join")}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {!anyPanel && <div className="card p-8 text-center text-muted">{t("no_access")}</div>}
         {anyPanel && state && <StatsRow stats={state.stats} t={t} />}
 

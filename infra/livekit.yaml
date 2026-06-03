@@ -1,0 +1,12 @@
+# LiveKit dev configuration (single node, no TLS). The key/secret match .env.
+port: 7880
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: false
+  # Advertise the loopback address so the host browser can reach media on the
+  # published ports in this single-host dev setup.
+  node_ip: 127.0.0.1
+keys:
+  devkey: devsecret_change_me_please_32chars
+log_level: info

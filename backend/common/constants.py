@@ -119,6 +119,7 @@ MAINTENANCE_SERVICE_PORT = 9006
 AUTH_SERVICE_PORT = 8001
 API_GATEWAY_PORT = 8080
 ADMIN_SERVICE_PORT = 9300
+VIDEO_SERVICE_PORT = 9100
 
 SERVICE_PORTS = {
     "reservation": RESERVATION_SERVICE_PORT,
@@ -215,6 +216,8 @@ TOPIC_MAINTENANCE_RESOLVED = "maintenance.resolved"
 TOPIC_PAYMENT_RECORDED = "payment.recorded"
 TOPIC_CONCIERGE_REQUESTED = "concierge.requested"
 TOPIC_CONCIERGE_UPDATED = "concierge.updated"
+TOPIC_VIDEO_CALL_REQUESTED = "video.call_requested"
+TOPIC_VIDEO_CALL_ENDED = "video.call_ended"
 
 # ---------------------------------------------------------------------------
 # Billing
