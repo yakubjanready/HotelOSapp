@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { UtensilsCrossed } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -11,14 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-const MENU = [
-  "espresso",
-  "cappuccino",
-  "club_sandwich",
-  "caesar_salad",
-  "margherita_pizza",
-  "tiramisu",
-];
+type MenuItem = { id: number; code: string; name: string; price: number };
 
 export default function OrderForm() {
   const { token } = useAuth();
@@ -26,7 +19,14 @@ export default function OrderForm() {
   const { t } = useI18n();
   const [room, setRoom] = useState("");
   const [items, setItems] = useState<string[]>([]);
+  const [menu, setMenu] = useState<MenuItem[]>([]);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api("/roomservice/menu?available=true", { token }).then((r) => {
+      if (r.ok) setMenu(r.data.menu);
+    });
+  }, [token]);
 
   function toggle(code: string) {
     setItems((cur) => (cur.includes(code) ? cur.filter((c) => c !== code) : [...cur, code]));
@@ -69,19 +69,19 @@ export default function OrderForm() {
           </Button>
         </div>
         <div className="flex flex-wrap gap-2">
-          {MENU.map((code) => (
+          {menu.map((item) => (
             <button
               type="button"
-              key={code}
-              onClick={() => toggle(code)}
+              key={item.code}
+              onClick={() => toggle(item.code)}
               className={cn(
                 "rounded-full border px-2.5 py-1 text-xs capitalize transition-colors",
-                items.includes(code)
+                items.includes(item.code)
                   ? "border-primary bg-primary font-semibold text-primary-foreground"
                   : "border-border text-muted-foreground hover:text-foreground"
               )}
             >
-              {code.replace(/_/g, " ")}
+              {item.name}
             </button>
           ))}
         </div>

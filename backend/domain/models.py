@@ -132,6 +132,8 @@ class MenuItem(Base):
     name: Mapped[str] = mapped_column(String(100))
     category: Mapped[str] = mapped_column(String(40))
     price: Mapped[float] = mapped_column(Numeric(10, 2))
+    available: Mapped[bool] = mapped_column(Boolean, default=True)
+    image_url: Mapped[str | None] = mapped_column(String(300))
 
 
 class Order(Base):

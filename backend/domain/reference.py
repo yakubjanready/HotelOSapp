@@ -18,6 +18,23 @@ def room_numbers():
         return set(session.scalars(select(Room.room_no)).all())
 
 
+def room_for_guest_user(user_id):
+    """Return the room number of a guest's active stay, or None.
+
+    Used to scope a guest's actions to their own room (row-level security):
+    the temporary guest account is linked to its reservation via
+    ``guest_user_id`` at check-in.
+    """
+    if not user_id:
+        return None
+    with SessionLocal() as session:
+        return session.scalar(
+            select(Reservation.room_no).where(
+                Reservation.guest_user_id == user_id, Reservation.status == "in_house"
+            )
+        )
+
+
 def room_views():
     """Return JSON-safe room dicts for the dashboard's initial state.
 

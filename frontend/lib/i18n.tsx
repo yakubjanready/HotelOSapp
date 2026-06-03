@@ -141,6 +141,22 @@ const DICT: Record<string, Record<Lang, string>> = {
     uz: "Avval mehmon ismini kiriting",
     ru: "Сначала введите имя гостя",
   },
+  menu: { en: "Menu", uz: "Menyu", ru: "Меню" },
+  manage_menu: { en: "Manage menu", uz: "Menyu boshqaruvi", ru: "Управление меню" },
+  add_item: { en: "Add item", uz: "Taom qo'shish", ru: "Добавить блюдо" },
+  edit_item: { en: "Edit item", uz: "Taomni tahrirlash", ru: "Изменить блюдо" },
+  item_name: { en: "Name", uz: "Nomi", ru: "Название" },
+  menu_category: { en: "Category", uz: "Kategoriya", ru: "Категория" },
+  menu_price: { en: "Price", uz: "Narx", ru: "Цена" },
+  menu_available: { en: "Available", uz: "Mavjud", ru: "В наличии" },
+  unavailable: { en: "Unavailable", uz: "Mavjud emas", ru: "Нет в наличии" },
+  image_url: { en: "Image URL", uz: "Rasm havolasi", ru: "Ссылка на фото" },
+  cart: { en: "Cart", uz: "Savatcha", ru: "Корзина" },
+  empty_cart: { en: "Your cart is empty", uz: "Savatcha bo'sh", ru: "Корзина пуста" },
+  place_order: { en: "Place order", uz: "Buyurtma berish", ru: "Оформить заказ" },
+  total_lbl: { en: "Total", uz: "Jami", ru: "Итого" },
+  no_menu: { en: "No menu items", uz: "Menyu bo'sh", ru: "Меню пусто" },
+  delete: { en: "Delete", uz: "O'chirish", ru: "Удалить" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };

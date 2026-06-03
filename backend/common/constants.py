@@ -69,6 +69,14 @@ ORDER_STATES = (
     ORDER_DELIVERED,
 )
 
+# Room-service ordering rules (validated on every order).
+# Kitchen working hours, as UTC hours [open, close): 06:00–23:59.
+ROOMSERVICE_OPEN_HOUR = 6
+ROOMSERVICE_CLOSE_HOUR = 24
+# Maximum total quantity of items in a single order.
+MAX_ORDER_ITEMS = 20
+MENU_CATEGORIES = ("breakfast", "starter", "main", "drink", "dessert")
+
 # ---------------------------------------------------------------------------
 # Prices (currency: USD). Room prices are per night.
 # ---------------------------------------------------------------------------

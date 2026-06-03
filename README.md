@@ -135,6 +135,16 @@ Check-in ikki rejimda: **avtomatik** (`room_type` + `floor_pref`/`proximity_pref
 Har ikkalasi xona qatorini `SELECT … FOR UPDATE` bilan qulflaydi; band xona
 tanlansa `409`. Reyting: tinch hudud (so'ralsa) → eng uzoq tozalangan → proximity.
 
+**Markazsizlashtirilgan ovqat oqimi.** Menyu CRUD (Room Service): `GET/POST/PATCH/
+DELETE /roomservice/menu` (boshqaruv `roomservice:update`, ko'rish `menu:view`) —
+kategoriya, nom, narx, mavjudlik, rasm. Mijoz portalida menyudan savatcha →
+`POST /roomservice/order` **to'g'ridan-to'g'ri oshxona navbatiga** (reception orqali
+EMAS). Guest faqat **o'z xonasiga** buyurtma beradi (`guest_user_id` bo'yicha
+scoping; mijoz yuborgan `room_no` e'tiborsiz qoldiriladi). Validatsiya: faqat
+**mavjud** taom, kitchen **ish vaqti** (06:00–24:00 UTC), **miqdor** ≤ 20.
+Oshxona paneli buyurtmani ilgarilatadi; `delivered` bo'lganda
+`order.charged` → folio (mavjud broker oqimi).
+
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 
 Butun tizim — infratuzilma (Postgres, Redis) + broker + 4 servis + dashboard —

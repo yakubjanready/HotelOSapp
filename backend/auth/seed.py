@@ -184,6 +184,7 @@ ROLES = [
         [
             "reservations:view",
             "reservations:create",
+            "menu:view",
             "roomservice:create",
             "concierge:create",
             "billing:view",

@@ -35,6 +35,7 @@ import CheckinForm from "@/components/CheckinForm";
 import OrderForm from "@/components/OrderForm";
 import ReportForm from "@/components/ReportForm";
 import ConciergeForm from "@/components/ConciergeForm";
+import MenuManager from "@/components/MenuManager";
 import FolioModal from "@/components/FolioModal";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -341,6 +342,12 @@ export default function DashboardPage() {
                 ))}
               </Stagger>
             )}
+          </Section>
+        )}
+
+        {can("roomservice:update") && (
+          <Section title={t("menu")}>
+            <MenuManager />
           </Section>
         )}
 

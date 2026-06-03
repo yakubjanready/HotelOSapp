@@ -8,6 +8,8 @@ import {
   UtensilsCrossed,
   BellRing,
   Receipt as ReceiptIcon,
+  Plus,
+  Minus,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -30,7 +32,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PageTransition } from "@/components/ui/motion";
-import { cn } from "@/lib/utils";
 
 type Stay = {
   room_no: number;
@@ -43,8 +44,17 @@ type Stay = {
   charges: { amount: number; description: string }[];
 };
 
-const MENU = ["espresso", "cappuccino", "club_sandwich", "caesar_salad", "margherita_pizza", "tiramisu"];
 const KINDS = ["spa", "restaurant", "transport", "wakeup", "other"];
+
+type MenuItem = {
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  price: number;
+  available: boolean;
+  image_url: string | null;
+};
 
 export default function GuestPortalPage() {
   const { user, token, ready, logout } = useAuth();
@@ -171,25 +181,44 @@ type QuickProps = {
 };
 
 function OrderQuick({ roomNo, token, notify, t }: QuickProps) {
-  const [items, setItems] = useState<string[]>([]);
+  const [menu, setMenu] = useState<MenuItem[] | null>(null);
+  const [cart, setCart] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
 
-  function toggle(code: string) {
-    setItems((cur) => (cur.includes(code) ? cur.filter((c) => c !== code) : [...cur, code]));
-  }
-
-  async function send() {
-    if (!items.length) return notify("Select at least one item", "err");
-    setBusy(true);
-    const res = await api("/roomservice/order", {
-      method: "POST",
-      token,
-      body: { room_no: roomNo, items },
+  useEffect(() => {
+    api("/roomservice/menu?available=true", { token }).then((r) => {
+      if (r.ok) setMenu(r.data.menu);
     });
+  }, [token]);
+
+  const byCode = (code: string) => menu?.find((m) => m.code === code);
+  const bump = (code: string, delta: number) =>
+    setCart((c) => {
+      const next = Math.max(0, (c[code] ?? 0) + delta);
+      const copy = { ...c };
+      if (next === 0) delete copy[code];
+      else copy[code] = next;
+      return copy;
+    });
+
+  const total = Object.entries(cart).reduce(
+    (sum, [code, qty]) => sum + (byCode(code)?.price ?? 0) * qty,
+    0
+  );
+  const count = Object.values(cart).reduce((a, b) => a + b, 0);
+
+  async function place() {
+    if (count === 0) return;
+    const items: string[] = [];
+    Object.entries(cart).forEach(([code, qty]) => {
+      for (let i = 0; i < qty; i++) items.push(code);
+    });
+    setBusy(true);
+    const res = await api("/roomservice/order", { method: "POST", token, body: { items } });
     setBusy(false);
     if (res.ok) {
       notify(`${t("portal_order")} → #${roomNo}`, "ok");
-      setItems([]);
+      setCart({});
     } else notify(res.data?.error || `Error ${res.status}`, "err");
   }
 
@@ -199,26 +228,47 @@ function OrderQuick({ roomNo, token, notify, t }: QuickProps) {
         <div className="flex items-center gap-2 text-sm font-medium">
           <UtensilsCrossed className="h-4 w-4 text-[hsl(var(--champagne))]" /> {t("portal_order")}
         </div>
-        <div className="flex flex-wrap gap-2">
-          {MENU.map((code) => (
-            <button
-              type="button"
-              key={code}
-              onClick={() => toggle(code)}
-              className={cn(
-                "rounded-full border px-2.5 py-1 text-xs capitalize transition-colors",
-                items.includes(code)
-                  ? "border-primary bg-primary font-semibold text-primary-foreground"
-                  : "border-border text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {code.replace(/_/g, " ")}
-            </button>
-          ))}
+
+        {!menu ? (
+          <Skeleton className="h-32 w-full" />
+        ) : menu.length === 0 ? (
+          <p className="py-4 text-center text-xs text-muted-foreground">{t("no_menu")}</p>
+        ) : (
+          <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+            {menu.map((m) => (
+              <div key={m.id} className="flex items-center gap-2 text-sm">
+                <div className="flex-1">
+                  <div className="font-medium">{m.name}</div>
+                  <div className="text-xs text-muted-foreground">${m.price.toFixed(2)}</div>
+                </div>
+                {cart[m.code] ? (
+                  <div className="flex items-center gap-1.5">
+                    <Button variant="outline" size="icon-sm" onClick={() => bump(m.code, -1)}>
+                      <Minus />
+                    </Button>
+                    <span className="w-5 text-center font-mono text-sm">{cart[m.code]}</span>
+                    <Button variant="outline" size="icon-sm" onClick={() => bump(m.code, 1)}>
+                      <Plus />
+                    </Button>
+                  </div>
+                ) : (
+                  <Button variant="secondary" size="sm" onClick={() => bump(m.code, 1)}>
+                    <Plus />
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between border-t border-border pt-2 text-sm">
+          <span className="text-muted-foreground">
+            {t("total_lbl")}: <span className="font-semibold text-foreground">${total.toFixed(2)}</span>
+          </span>
+          <Button size="sm" disabled={busy || count === 0} onClick={place}>
+            {t("place_order")}
+          </Button>
         </div>
-        <Button size="sm" disabled={busy} onClick={send} className="w-full">
-          {t("send")}
-        </Button>
       </CardContent>
     </Card>
   );
