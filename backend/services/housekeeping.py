@@ -33,6 +33,7 @@ from common.constants import (
     HOUSEKEEPING_SERVICE_PORT,
     ROOM_CLEAN,
     ROOM_CLEANING,
+    ROOM_DIRTY,
     TASK_ACTIVE_STATES,
     TASK_ASSIGNED,
     TASK_CLEANING,
@@ -47,8 +48,8 @@ from common.logging_config import get_logger
 from common.rbac import require_permission
 from common.rest import install_exception_handlers
 from common.validation import validate_room_no
-from domain.models import HousekeepingTask, MediaAsset
-from domain.reference import room_numbers
+from domain.models import HousekeepingTask, MediaAsset, Room
+from domain.reference import room_numbers, staff_identity
 
 LOGGER = get_logger(__name__)
 
@@ -76,10 +77,44 @@ class HousekeepingService:
         self._broker = broker or BrokerClient()
 
     def start(self):
-        """Connect to the broker and subscribe to vacated-room events."""
+        """Connect to the broker, subscribe to vacated rooms, and sweep dirty rooms."""
         self._broker.connect()
         self._broker.subscribe(TOPIC_ROOM_VACATED, self._on_room_vacated)
         LOGGER.info("Housekeeping service connected to broker")
+        self._sweep_dirty_rooms()  # ensure every already-dirty room has a task
+
+    def _sweep_dirty_rooms(self):
+        """Create + auto-assign a task for any DIRTY room that has no active task."""
+        views = []
+        with SessionLocal() as session:
+            dirty = session.scalars(
+                select(Room.room_no).where(Room.status == ROOM_DIRTY)
+            ).all()
+            active = set(
+                session.scalars(
+                    select(HousekeepingTask.room_no).where(
+                        HousekeepingTask.status.in_(TASK_ACTIVE_STATES)
+                    )
+                ).all()
+            )
+            for room_no in dirty:
+                if room_no in active:
+                    continue
+                cleaner_id, cleaner_name = self._pick_cleaner(session)
+                task = HousekeepingTask(
+                    room_no=room_no,
+                    status=TASK_ASSIGNED,
+                    assigned_to=cleaner_id,
+                    assigned_to_name=cleaner_name,
+                )
+                session.add(task)
+                session.flush()
+                views.append(self._task_view(task))
+            session.commit()
+        for view in views:
+            self._publish_task(view)
+        if views:
+            LOGGER.info("Swept %d dirty room(s) into the cleaning queue", len(views))
 
     # -- auto-assignment ----------------------------------------------------
 
@@ -158,13 +193,26 @@ class HousekeepingService:
             return [self._task_view(t) for t in tasks]
 
     def start_task(self, task_id, user_id):
-        """Cleaner starts a task: lock it to them, set the 1-hour deadline, room CLEANING."""
+        """Start (and claim) a cleaning task.
+
+        Any free cleaner may pick up any waiting room — starting it claims the
+        task for the caller, locks the room to them, and sets the 1-hour
+        deadline. A room already being cleaned by someone else cannot be taken.
+        """
         with SessionLocal() as session:
             task = self._get_task(session, task_id, for_update=True)
-            self._require_owner(task, user_id)
+            if task.status == TASK_CLEANING:
+                if task.assigned_to == user_id:
+                    raise ValidationError("You are already cleaning this room.")
+                raise ForbiddenError("Another cleaner is already cleaning this room.")
             if task.status != TASK_ASSIGNED:
-                raise ValidationError(f"Task is already '{task.status}'.")
+                raise ValidationError(f"Task is '{task.status}'.")
             now = _now()
+            if task.assigned_to != user_id:  # claim it for whoever starts
+                ident = staff_identity(user_id)
+                task.assigned_to = user_id
+                if ident:
+                    task.assigned_to_name = ident[0]
             task.status = TASK_CLEANING
             task.started_at = now
             task.deadline = now + dt.timedelta(minutes=HOUSEKEEPING_DEADLINE_MINUTES)
@@ -173,7 +221,7 @@ class HousekeepingService:
             session.commit()
         self._publish_status(room_no, ROOM_CLEANING)
         self._publish_task(view)
-        LOGGER.info("Task %s started (room %s)", task_id, room_no)
+        LOGGER.info("Task %s started (room %s) by %s", task_id, room_no, user_id)
         return view
 
     def complete_task(self, task_id, user_id, photo_media_id):

@@ -25,7 +25,9 @@ export type CleaningTask = {
 
 type Props = {
   tasks: CleaningTask[];
-  mode: "mine" | "all";
+  // "mine": only the caller's tasks. "queue": every room to clean, any can claim.
+  // "all": read-only overview (supervisor/admin).
+  mode: "mine" | "queue" | "all";
   myId: string;
   token: string | null;
   notify: (text: string, kind?: "ok" | "err") => void;
@@ -41,8 +43,8 @@ export default function CleaningTasks({ tasks, mode, myId, token, notify }: Prop
   const pendingTask = useRef<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
 
-  const visible =
-    mode === "mine" ? tasks.filter((x) => x.assigned_to === myId) : tasks;
+  const visible = mode === "mine" ? tasks.filter((x) => x.assigned_to === myId) : tasks;
+  const canAct = mode === "mine" || mode === "queue";
 
   async function start(taskId: string) {
     setWorking(taskId);
@@ -118,10 +120,10 @@ export default function CleaningTasks({ tasks, mode, myId, token, notify }: Prop
                   )}
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                  {mode === "all" && task.assigned_to_name && (
+                  {mode !== "mine" && task.assigned_to_name && (
                     <span className="inline-flex items-center gap-1">
                       <User className="h-3 w-3" />
-                      {task.assigned_to_name}
+                      {task.assigned_to === myId ? t("me") : task.assigned_to_name}
                     </span>
                   )}
                   {task.deadline && (
@@ -136,13 +138,13 @@ export default function CleaningTasks({ tasks, mode, myId, token, notify }: Prop
                 </div>
               </div>
 
-              {mode === "mine" && task.status === "assigned" && (
+              {canAct && task.status === "assigned" && (
                 <Button size="sm" disabled={busy} onClick={() => start(task.task_id)}>
                   <Play />
                   {t("start_cleaning")}
                 </Button>
               )}
-              {mode === "mine" && task.status === "cleaning" && (
+              {canAct && task.status === "cleaning" && task.assigned_to === myId && (
                 <Button size="sm" disabled={busy} onClick={() => choosePhoto(task.task_id)}>
                   <Camera />
                   {busy ? "…" : t("finish_photo")}

@@ -159,6 +159,8 @@ const DICT: Record<string, Record<Lang, string>> = {
   delete: { en: "Delete", uz: "O'chirish", ru: "Удалить" },
   my_tasks_title: { en: "My Cleaning Tasks", uz: "Mening topshiriqlarim", ru: "Мои задачи" },
   all_tasks_title: { en: "Cleaning Tasks", uz: "Tozalash topshiriqlari", ru: "Задачи уборки" },
+  rooms_to_clean: { en: "Rooms to clean", uz: "Tozalanadigan xonalar", ru: "Номера к уборке" },
+  me: { en: "Me", uz: "Men", ru: "Я" },
   start_cleaning: { en: "Start", uz: "Boshlash", ru: "Начать" },
   finish_photo: { en: "Finish (photo)", uz: "Tugatish (foto)", ru: "Завершить (фото)" },
   overdue: { en: "Overdue", uz: "Muddati o'tgan", ru: "Просрочено" },

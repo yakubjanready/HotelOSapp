@@ -374,10 +374,10 @@ export default function DashboardPage() {
 
         {state && can("housekeeping:view") &&
           (can("housekeeping:update") && !can("housekeeping:create") ? (
-            <Section title={t("my_tasks_title")}>
+            <Section title={t("rooms_to_clean")}>
               <CleaningTasks
                 tasks={state.tasks ?? []}
-                mode="mine"
+                mode="queue"
                 myId={user.id}
                 token={token}
                 notify={notify}
