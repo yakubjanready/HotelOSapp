@@ -95,6 +95,31 @@ const DICT: Record<string, Record<Lang, string>> = {
   user_created: { en: "User created", uz: "Foydalanuvchi yaratildi", ru: "Пользователь создан" },
   user_saved: { en: "Changes saved", uz: "O'zgarishlar saqlandi", ru: "Изменения сохранены" },
   actions: { en: "Actions", uz: "Amallar", ru: "Действия" },
+  receipt_title: { en: "Check-in Receipt", uz: "Joylashuv cheki", ru: "Чек заселения" },
+  print: { en: "Print", uz: "Chop etish", ru: "Печать" },
+  rcpt_login: { en: "Login", uz: "Login", ru: "Логин" },
+  rcpt_password: {
+    en: "Password (one-time)",
+    uz: "Parol (bir martalik)",
+    ru: "Пароль (одноразовый)",
+  },
+  rcpt_wifi: { en: "Wi-Fi", uz: "Wi-Fi", ru: "Wi-Fi" },
+  rcpt_wifi_pass: { en: "Wi-Fi password", uz: "Wi-Fi paroli", ru: "Пароль Wi-Fi" },
+  rcpt_checkin: { en: "Check-in", uz: "Kelish", ru: "Заезд" },
+  rcpt_checkout: { en: "Check-out", uz: "Ketish", ru: "Выезд" },
+  on_departure: { en: "On departure", uz: "Ketishda", ru: "При выезде" },
+  rcpt_keep_safe: {
+    en: "Keep this slip — the password is shown only once.",
+    uz: "Bu chekni saqlang — parol faqat bir marta ko'rsatiladi.",
+    ru: "Сохраните чек — пароль показывается только один раз.",
+  },
+  my_stay: { en: "My Stay", uz: "Mening xonam", ru: "Моё проживание" },
+  welcome: { en: "Welcome", uz: "Xush kelibsiz", ru: "Добро пожаловать" },
+  your_charges: { en: "Charges", uz: "Hisob-kitob", ru: "Начисления" },
+  no_charges: { en: "No charges yet", uz: "Hozircha hisob yo'q", ru: "Пока нет начислений" },
+  portal_order: { en: "Order room service", uz: "Buyurtma berish", ru: "Заказать обслуживание" },
+  portal_concierge: { en: "Request concierge", uz: "Konsyerj so'rovi", ru: "Запрос консьержа" },
+  send: { en: "Send", uz: "Yuborish", ru: "Отправить" },
 };
 
 type I18nState = { lang: Lang; setLang: (l: Lang) => void; t: (key: string) => string };

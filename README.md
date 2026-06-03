@@ -116,6 +116,16 @@ saqlanadi, MinIO mavjud bo'lmasa servis avtomatik lokal volume'ga o'tadi
 (`MEDIA_BACKEND`, kalitlar `.env`da). Yuklash `photos:create` (xodim),
 ko'rish `photos:view`.
 
+**Vaqtinchalik mehmon akkaunti + chek.** Check-in'da reception mehmonga GUEST
+rolida vaqtinchalik hisob ochadi: qisqa login (masalan `room204`) + tasodifiy
+parol (faqat bir marta — chekda ko'rsatiladi, bazada **xeshlangan** saqlanadi).
+Javobda chop etiladigan **chek** qaytadi (ism, xona, login/parol, sana, Wi-Fi) —
+frontendda "Print" tugmasi. Mehmon shu login bilan kirib **o'z portaliga**
+(`/guest`) tushadi va faqat o'z xonasini ko'radi (`GET /reception/me`,
+`guest_user_id` bo'yicha qatordan-qatorga scoping). Check-out'da hisob
+**avtomatik bloklanadi** (`is_active=false` → keyingi login 401). Reception
+↔ Auth servis-aro chaqiruvlar (`/auth/guest`, `/auth/guest/{id}/deactivate`).
+
 ### Docker bilan ishga tushirish (tavsiya etiladi)
 
 Butun tizim — infratuzilma (Postgres, Redis) + broker + 4 servis + dashboard —

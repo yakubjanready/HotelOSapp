@@ -67,3 +67,31 @@
 .dark body {
   background-image: radial-gradient(1200px 600px at 80% -10%, hsl(240 12% 12%) 0%, hsl(240 11% 6%) 55%);
 }
+
+/* Print: isolate the check-in receipt so only it lands on paper. */
+@media print {
+  body {
+    background: white !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #receipt-print,
+  #receipt-print * {
+    visibility: visible;
+    color: #000 !important;
+  }
+  #receipt-print {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none;
+    border: none !important;
+    box-shadow: none !important;
+    background: white !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

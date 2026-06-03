@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import ReceiptModal, { type Receipt } from "@/components/ReceiptModal";
 
 const TYPES = ["single", "double", "suite", "accessible", "presidential"];
 
@@ -26,6 +27,7 @@ export default function CheckinForm() {
   const [roomType, setRoomType] = useState("single");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,6 +41,7 @@ export default function CheckinForm() {
     if (res.ok) {
       notify(`${t("act_checkin")} → ${res.data.room_no}`, "ok");
       setName("");
+      if (res.data.receipt) setReceipt(res.data.receipt as Receipt);
     } else {
       notify(res.data?.error || `Error ${res.status}`, "err");
     }
@@ -71,6 +74,7 @@ export default function CheckinForm() {
           {t("act_checkin")}
         </Button>
       </form>
+      {receipt && <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />}
     </Card>
   );
 }

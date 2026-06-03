@@ -115,6 +115,8 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (ready && !user) router.replace("/");
+    // Guests have their own portal — keep them out of the operations console.
+    if (ready && user && user.role === "guest") router.replace("/guest");
   }, [ready, user, router]);
 
   useEffect(() => {

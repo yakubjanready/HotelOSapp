@@ -254,6 +254,21 @@ ISSUE_ID_PREFIX = "M"
 CLEAN_DURATION_SECONDS = 1.0
 
 # ---------------------------------------------------------------------------
+# Guest temporary accounts (issued at check-in, deactivated at check-out)
+# ---------------------------------------------------------------------------
+# A guest logs in with a short login (e.g. "room204"); internally that maps to
+# an email under this domain so the existing email+password login still works.
+GUEST_EMAIL_DOMAIN = "guest.hotelos.local"
+GUEST_ROLE_NAME = "guest"
+GUEST_LOGIN_PREFIX = "room"
+GUEST_PASSWORD_LENGTH = 10  # one-time random password shown only on the receipt
+
+# Hotel identity + guest Wi-Fi printed on the check-in receipt.
+HOTEL_NAME = "HotelOS Grand"
+HOTEL_WIFI_SSID = "HotelOS-Guest"
+HOTEL_WIFI_PASSWORD = "welcome-guest"
+
+# ---------------------------------------------------------------------------
 # Media / photo evidence (immutable, append-only)
 # ---------------------------------------------------------------------------
 # Uploaded task-evidence photos are validated by content type, extension, and

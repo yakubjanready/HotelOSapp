@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # -- legacy dashboard token --------------------------------------------
     api_token: str = "hotelos-dev-secret-token"
 
+    # -- internal service-to-service URLs ----------------------------------
+    # Reception calls Auth to provision/deactivate temporary guest accounts.
+    auth_internal_url: str = "http://auth:8001"
+
     # -- integrations (blank => mock mode) ---------------------------------
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""

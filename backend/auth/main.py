@@ -14,12 +14,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from common.config import get_settings
-from common.constants import AUTH_SERVICE_PORT, BIND_HOST
+from common.constants import (
+    AUTH_SERVICE_PORT,
+    BIND_HOST,
+    GUEST_EMAIL_DOMAIN,
+    GUEST_LOGIN_PREFIX,
+    GUEST_PASSWORD_LENGTH,
+    GUEST_ROLE_NAME,
+)
 from common.db import get_session
 from common.errors import AuthError, ForbiddenError, NotFoundError, ValidationError
 from common.jwt_utils import create_access_token, create_refresh_token, decode_token, ensure_keys
 from common.logging_config import get_logger
-from common.passwords import hash_password, verify_password
+from common.passwords import generate_password, hash_password, verify_password
 from common.rbac import get_current_claims, require_permission
 from common.redis_client import get_redis
 from common.rest import install_exception_handlers
@@ -58,6 +65,13 @@ class UserUpdateIn(BaseModel):
     role: str | None = None  # reassign role by name
     is_active: bool | None = None
     password: str | None = None  # reset password
+
+
+class GuestProvisionIn(BaseModel):
+    """Reception payload to provision a temporary guest account at check-in."""
+
+    full_name: str
+    room_no: int
 
 
 app = FastAPI(title="HotelOS Auth Service")
@@ -134,10 +148,22 @@ async def _issue_tokens(user):
 
 
 # -- endpoints --------------------------------------------------------------
+def _resolve_identifier(raw):
+    """Map a login identifier to an email; a bare guest login gets the guest domain."""
+    identifier = raw.strip().lower()
+    if "@" not in identifier:
+        return f"{identifier}@{GUEST_EMAIL_DOMAIN}"
+    return identifier
+
+
 @app.post("/auth/login")
 async def login(body: LoginIn, session: AsyncSession = Depends(get_session)):
-    """Authenticate by email + password and return a token pair."""
-    user = await _user_by_email(session, body.email.strip().lower())
+    """Authenticate by email/login + password and return a token pair.
+
+    Staff log in with their email; guests log in with the short login printed on
+    their receipt (e.g. ``room204``), which is resolved to the guest email.
+    """
+    user = await _user_by_email(session, _resolve_identifier(body.email))
     if user is None or not user.is_active or not verify_password(user.password_hash, body.password):
         raise AuthError("Invalid email or password.")
     LOGGER.info("Login: %s (%s)", user.email, user.role.name)
@@ -294,6 +320,59 @@ async def block_user(
 ):
     """Block (deactivate) an account; the user can no longer log in."""
     return await _set_active(session, claims, user_id, False)
+
+
+# -- temporary guest accounts (called by reception at check-in/out) ---------
+async def _unique_guest_login(session, room_no):
+    """Return a short, unique guest login for a room (e.g. room204 / room204-ab3k)."""
+    base = f"{GUEST_LOGIN_PREFIX}{room_no}"
+    candidate = base
+    while await _user_by_email(session, f"{candidate}@{GUEST_EMAIL_DOMAIN}") is not None:
+        candidate = f"{base}-{generate_password(4).lower()}"
+    return candidate
+
+
+@app.post("/auth/guest")
+async def provision_guest(
+    body: GuestProvisionIn,
+    _=Depends(require_permission("frontdesk:create")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Create a temporary GUEST account for a stay; returns the one-time password.
+
+    The plaintext password is returned exactly once (printed on the receipt) and
+    is never stored — only its Argon2 hash is persisted.
+    """
+    role = await _role_by_name(session, GUEST_ROLE_NAME)
+    login_name = await _unique_guest_login(session, body.room_no)
+    password = generate_password(GUEST_PASSWORD_LENGTH)
+    user = User(
+        email=f"{login_name}@{GUEST_EMAIL_DOMAIN}",
+        full_name=body.full_name.strip(),
+        password_hash=hash_password(password),
+        role=role,
+    )
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+    LOGGER.info("Guest account provisioned: %s (room %s)", login_name, body.room_no)
+    return {"ok": True, "user_id": str(user.id), "login": login_name, "password": password}
+
+
+@app.post("/auth/guest/{user_id}/deactivate")
+async def deactivate_guest(
+    user_id: str,
+    _=Depends(require_permission("frontdesk:update")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Deactivate a guest account at check-out (idempotent)."""
+    user = await _user_by_id(session, user_id)
+    if user is None:
+        raise NotFoundError("Guest account not found.")
+    user.is_active = False
+    await session.commit()
+    LOGGER.info("Guest account deactivated: %s", user.email)
+    return {"ok": True, "user_id": str(user.id), "is_active": False}
 
 
 @app.get("/health")

@@ -79,6 +79,10 @@ class Reservation(Base):
     nightly_rate: Mapped[float] = mapped_column(Numeric(10, 2))
     discount_rate: Mapped[float] = mapped_column(Numeric(5, 4), default=0)
     status: Mapped[str] = mapped_column(String(20), default="in_house", index=True)
+    # Temporary guest account issued at check-in (auth-owned user id + login),
+    # so check-out can deactivate it and the guest portal can scope to this row.
+    guest_user_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    guest_login: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 

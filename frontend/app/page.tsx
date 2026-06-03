@@ -28,8 +28,11 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // Guests land on their own portal; staff on the operations console.
+  const destFor = (role: string) => (role === "guest" ? "/guest" : "/dashboard");
+
   useEffect(() => {
-    if (ready && user) router.replace("/dashboard");
+    if (ready && user) router.replace(destFor(user.role));
   }, [ready, user, router]);
 
   async function submit(e: React.FormEvent) {
@@ -38,7 +41,7 @@ export default function LoginPage() {
     setBusy(true);
     try {
       await login(email.trim(), password);
-      router.replace("/dashboard");
+      // Redirect is handled by the effect once the user state updates.
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {

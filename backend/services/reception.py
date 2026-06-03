@@ -17,16 +17,22 @@ never grab the same room. Run it with::
 """
 
 import datetime as dt
+import uuid
 from typing import List, Optional
 
+import httpx
 import uvicorn
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from common.broker_client import BrokerClient
+from common.config import get_settings
 from common.constants import (
     BIND_HOST,
+    HOTEL_NAME,
+    HOTEL_WIFI_PASSWORD,
+    HOTEL_WIFI_SSID,
     MIN_NIGHTS,
     PROXIMITY_ELEVATOR,
     PROXIMITY_STAIRS,
@@ -58,6 +64,40 @@ _CHECKED_OUT = "checked_out"
 
 def _now():
     return dt.datetime.now(dt.timezone.utc)
+
+
+def _auth_headers(request):
+    """Forward the receptionist's bearer token to the Auth service."""
+    token = request.headers.get("authorization", "")
+    return {"Authorization": token} if token else {}
+
+
+def _provision_guest_account(request, full_name, room_no):
+    """Ask Auth to create a temporary guest account; best-effort (returns None on failure)."""
+    url = f"{get_settings().auth_internal_url}/auth/guest"
+    try:
+        with httpx.Client(timeout=8.0) as client:
+            response = client.post(
+                url, json={"full_name": full_name, "room_no": room_no}, headers=_auth_headers(request)
+            )
+        if response.status_code == 200:
+            return response.json()
+        LOGGER.warning("Guest provisioning failed (%s)", response.status_code)
+    except httpx.HTTPError as error:
+        LOGGER.warning("Guest provisioning call failed: %s", error)
+    return None
+
+
+def _deactivate_guest_account(request, user_id):
+    """Ask Auth to deactivate a guest account at check-out (best-effort)."""
+    url = f"{get_settings().auth_internal_url}/auth/guest/{user_id}/deactivate"
+    try:
+        with httpx.Client(timeout=8.0) as client:
+            response = client.post(url, headers=_auth_headers(request))
+        if response.status_code != 200:
+            LOGGER.warning("Guest deactivation failed (%s)", response.status_code)
+    except httpx.HTTPError as error:
+        LOGGER.warning("Guest deactivation call failed: %s", error)
 
 
 class CheckinRequest(BaseModel):
@@ -131,6 +171,9 @@ class ReceptionService:
             "room_type": room_type,
             "floor": room.floor,
             "guest_id": str(guest.id),
+            "reservation_id": str(reservation.id),
+            "guest_name": guest_name,
+            "check_in_date": reservation.check_in.isoformat(),
         }
         event = {
             "guest_id": str(guest.id),
@@ -187,10 +230,53 @@ class ReceptionService:
             )
         return f"No clean '{room_type}' room available; added to the waiting list."
 
+    def attach_guest_account(self, reservation_id, user_id, login):
+        """Link a freshly provisioned guest account to its reservation."""
+        with SessionLocal() as session:
+            reservation = session.get(Reservation, uuid.UUID(reservation_id))
+            if reservation is not None:
+                reservation.guest_user_id = user_id
+                reservation.guest_login = login
+                session.commit()
+
+    def my_stay(self, user_id):
+        """Return the caller guest's own active stay only (row-level scoping)."""
+        if not user_id:
+            raise NotFoundError("No active stay for this account.")
+        with SessionLocal() as session:
+            reservation = session.scalar(
+                select(Reservation).where(
+                    Reservation.guest_user_id == user_id, Reservation.status == _IN_HOUSE
+                )
+            )
+            if reservation is None:
+                raise NotFoundError("No active stay for this account.")
+            room = session.get(Room, reservation.room_no)
+            guest = session.get(Guest, reservation.guest_id)
+            charges = session.scalars(
+                select(Charge).where(Charge.reservation_id == reservation.id)
+            ).all()
+            return {
+                "room_no": reservation.room_no,
+                "room_type": room.room_type_code if room else None,
+                "floor": room.floor if room else None,
+                "status": room.status if room else None,
+                "guest_name": guest.full_name if guest else None,
+                "check_in": reservation.check_in.isoformat(),
+                "nightly_rate": float(reservation.nightly_rate),
+                "charges": [
+                    {"amount": float(c.amount), "description": c.description} for c in charges
+                ],
+            }
+
     # -- B) billing ---------------------------------------------------------
 
     def calculate_bill(self, room_no, extras=None):
-        """Compute the check-out bill for the guest in ``room_no`` and vacate it."""
+        """Compute the check-out bill for the guest in ``room_no`` and vacate it.
+
+        Returns ``(bill, guest_user_id)`` so the caller can deactivate the
+        temporary guest account after a successful check-out.
+        """
         with SessionLocal() as session:
             room_no = validate_room_no(room_no, set(session.scalars(select(Room.room_no)).all()))
             reservation = session.scalar(
@@ -208,12 +294,13 @@ class ReceptionService:
             reservation.check_out = _now()
             session.get(Room, room_no).status = ROOM_DIRTY  # now needs cleaning
             guest_id = str(reservation.guest_id)
+            guest_user_id = reservation.guest_user_id
             session.commit()
         self._broker.publish(
             TOPIC_ROOM_VACATED, {"room_no": room_no, "guest_id": guest_id, "total": bill["total"]}
         )
         LOGGER.info("Checked out room %s, total %.2f", room_no, bill["total"])
-        return bill
+        return bill, guest_user_id
 
     def _compute_bill(self, reservation, charges, extras):
         """Apply the billing algorithm and return a breakdown dict."""
@@ -342,21 +429,61 @@ def _startup():
     service.start()
 
 
+def _build_receipt(view, account):
+    """Assemble the printable check-in receipt (account may be None on failure)."""
+    return {
+        "hotel_name": HOTEL_NAME,
+        "guest_name": view["guest_name"],
+        "room_no": view["room_no"],
+        "room_type": view["room_type"],
+        "floor": view["floor"],
+        "check_in": view["check_in_date"],
+        "check_out": None,  # set on departure
+        "login": account["login"] if account else None,
+        "password": account["password"] if account else None,
+        "wifi": {"ssid": HOTEL_WIFI_SSID, "password": HOTEL_WIFI_PASSWORD},
+    }
+
+
 @app.post("/checkin")
-def checkin(request: CheckinRequest, _=Depends(require_permission("frontdesk:create"))):
-    """Validate the request, assign a room, and return the assignment."""
-    return {"ok": True, **service.assign_room(request)}
+def checkin(
+    body: CheckinRequest,
+    http_request: Request,
+    _=Depends(require_permission("frontdesk:create")),
+):
+    """Assign a room, issue a temporary guest account, and return a receipt."""
+    view = service.assign_room(body)
+    account = _provision_guest_account(http_request, view["guest_name"], view["room_no"])
+    if account is not None:
+        service.attach_guest_account(view["reservation_id"], account["user_id"], account["login"])
+    return {
+        "ok": True,
+        **view,
+        "guest_login": account["login"] if account else None,
+        "guest_password": account["password"] if account else None,  # shown once
+        "receipt": _build_receipt(view, account),
+    }
 
 
 @app.post("/checkout/{room_no}")
 def checkout(
     room_no: int,
-    request: Optional[CheckoutRequest] = None,
+    http_request: Request,
+    body: Optional[CheckoutRequest] = None,
     _=Depends(require_permission("frontdesk:update")),
 ):
-    """Compute and return the bill for ``room_no``, then free the room."""
-    extras = request.extras if request else []
-    return {"ok": True, "bill": service.calculate_bill(room_no, extras)}
+    """Compute the bill for ``room_no``, free the room, and block the guest account."""
+    extras = body.extras if body else []
+    bill, guest_user_id = service.calculate_bill(room_no, extras)
+    if guest_user_id:
+        _deactivate_guest_account(http_request, guest_user_id)
+    return {"ok": True, "bill": bill, "guest_account_deactivated": bool(guest_user_id)}
+
+
+@app.get("/me")
+def my_stay(claims=Depends(require_permission("reservations:view"))):
+    """Return the calling guest's own active stay only (their room)."""
+    return {"ok": True, "stay": service.my_stay(claims.get("sub"))}
 
 
 @app.get("/rooms")
