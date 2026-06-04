@@ -1,16 +1,23 @@
-# HotelOS full stack. Infrastructure (postgres, redis) + the custom broker and
-# the existing domain services, all on one compose network. Backend services
-# share ONE image (built from ./backend) and run a different command each.
+# HotelOS full stack. Infrastructure (postgres, redis, livekit, minio) + the
+# custom broker and every domain service on one compose network.
+#
+# Each backend service is now its OWN image, built from its OWN Dockerfile and
+# its OWN requirements.txt (see backend/services/<name>/). They are independent
+# backends — except they deliberately share ONE PostgreSQL database, so the
+# shared library (backend/common, backend/domain, backend/auth/models.py) is
+# bundled into every image to keep the ORM models consistent.
+#
+# Infrastructure-only components (broker, the migrate+seed one-shot) stay on the
+# full backend image since they are not domain services.
 #
 # Everything runs with `docker compose up` and zero real API keys: integration
 # adapters fall back to mock mode when their keys are absent (see .env.example).
 
 name: hotelos
 
-x-app: &app
-  build:
-    context: ./backend
-  image: hotelos-backend:latest
+# Common settings for every backend service (no image/build here — each service
+# declares its own image + Dockerfile below).
+x-svc: &svc
   env_file:
     - .env
   environment:
@@ -20,10 +27,10 @@ x-app: &app
       condition: service_healthy
   restart: unless-stopped
 
-# Domain services need the broker, a migrated+seeded database, and (for
-# fine-grained RBAC) the JWT public key that Auth generates on startup.
-x-app-db: &app-db
-  <<: *app
+# Domain services also need a migrated+seeded database and (for fine-grained
+# RBAC) the JWT public key that Auth generates on startup.
+x-svc-db: &svc-db
+  <<: *svc
   depends_on:
     broker:
       condition: service_healthy
@@ -100,8 +107,8 @@ services:
   broker:
     build:
       context: ./backend
-    image: hotelos-backend:latest
-    command: python -m broker.broker
+      dockerfile: broker/Dockerfile
+    image: hotelos-broker:latest
     ports:
       - "9000:9000"
     healthcheck:
@@ -114,8 +121,14 @@ services:
     restart: unless-stopped
 
   # ---- one-shot migrations + seed (runs, then exits) ---------------------
+  # Uses the full backend image (it needs alembic + every model + the seeders).
   seeder:
-    <<: *app
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: hotelos-migrate:latest
+    env_file:
+      - .env
     command: sh -c "alembic upgrade head && python -m auth.seed && python -m domain.seed"
     restart: "no"
     depends_on:
@@ -126,8 +139,11 @@ services:
 
   # ---- auth (JWT/RBAC; owns users/roles/permissions) ---------------------
   auth:
-    <<: *app
-    command: python -m auth.main
+    <<: *svc
+    build:
+      context: ./backend
+      dockerfile: auth/Dockerfile
+    image: hotelos-auth:latest
     ports:
       - "8001:8001"
     depends_on:
@@ -149,8 +165,11 @@ services:
 
   # ---- API gateway (BFF; single browser entry, JWT + proxy) --------------
   gateway:
-    <<: *app
-    command: python -m gateway.main
+    <<: *svc
+    build:
+      context: ./backend
+      dockerfile: gateway/Dockerfile
+    image: hotelos-gateway:latest
     ports:
       - "8080:8080"
     depends_on:
@@ -185,59 +204,86 @@ services:
       timeout: 3s
       retries: 20
 
-  # ---- domain services ---------------------------------------------------
+  # ---- domain services (each its own image) ------------------------------
   reception:
-    <<: *app-db
-    command: python -m services.reception
+    <<: *svc-db
+    build:
+      context: ./backend
+      dockerfile: services/reception/Dockerfile
+    image: hotelos-reception:latest
     ports:
       - "9001:9001"
 
   housekeeping:
-    <<: *app-db
-    command: python -m services.housekeeping
+    <<: *svc-db
+    build:
+      context: ./backend
+      dockerfile: services/housekeeping/Dockerfile
+    image: hotelos-housekeeping:latest
     ports:
       - "9002:9002"
 
   room-service:
-    <<: *app-db
-    command: python -m services.room_service
+    <<: *svc-db
+    build:
+      context: ./backend
+      dockerfile: services/room_service/Dockerfile
+    image: hotelos-room-service:latest
     ports:
       - "9003:9003"
 
   maintenance:
-    <<: *app-db
-    command: python -m services.maintenance
+    <<: *svc-db
+    build:
+      context: ./backend
+      dockerfile: services/maintenance/Dockerfile
+    image: hotelos-maintenance:latest
     ports:
       - "9006:9006"
 
   billing:
-    <<: *app-db
-    command: python -m services.billing
+    <<: *svc-db
+    build:
+      context: ./backend
+      dockerfile: services/billing/Dockerfile
+    image: hotelos-billing:latest
     ports:
       - "9004:9004"
 
   concierge:
-    <<: *app-db
-    command: python -m services.concierge
+    <<: *svc-db
+    build:
+      context: ./backend
+      dockerfile: services/concierge/Dockerfile
+    image: hotelos-concierge:latest
     ports:
       - "9200:9200"
 
   admin:
-    <<: *app-db
-    command: python -m services.admin
+    <<: *svc-db
+    build:
+      context: ./backend
+      dockerfile: services/admin/Dockerfile
+    image: hotelos-admin:latest
     ports:
       - "9300:9300"
 
   video:
-    <<: *app-db
-    command: python -m services.video
+    <<: *svc-db
+    build:
+      context: ./backend
+      dockerfile: services/video/Dockerfile
+    image: hotelos-video:latest
     ports:
       - "9100:9100"
 
   # ---- media (immutable photo evidence; MinIO or local volume) -----------
   media:
-    <<: *app
-    command: python -m services.media
+    <<: *svc
+    build:
+      context: ./backend
+      dockerfile: services/media/Dockerfile
+    image: hotelos-media:latest
     ports:
       - "9400:9400"
     depends_on:
@@ -257,12 +303,18 @@ services:
 
   # ---- notifications worker (no HTTP; consumes events) -------------------
   notifications:
-    <<: *app-db
-    command: python -m services.notifications
+    <<: *svc-db
+    build:
+      context: ./backend
+      dockerfile: services/notifications/Dockerfile
+    image: hotelos-notifications:latest
 
   dashboard:
-    <<: *app-db
-    command: python -m dashboard.dashboard_service
+    <<: *svc-db
+    build:
+      context: ./backend
+      dockerfile: dashboard/Dockerfile
+    image: hotelos-dashboard:latest
     ports:
       - "8000:8000"
 

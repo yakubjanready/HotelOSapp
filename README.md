@@ -11,23 +11,39 @@ xonalarni tozalash, xona xizmati va texnik xizmatni — muvofiqlashtiradi va
 hammasini real vaqtli web-panelda ko'rsatadi. Har bir servis mustaqil va faqat
 broker orqali muloqot qiladi (servislar bir-birini to'g'ridan-to'g'ri chaqirmaydi).
 
-## Loyiha tuzilmasi (monorepo)
+## Loyiha tuzilmasi (monorepo — servis-per-backend)
+
+Har bir backend servis **mustaqil** — o'z papkasi, o'z `Dockerfile`, o'z
+`requirements.txt` va o'z Docker image'iga ega. Ular **bitta umumiy PostgreSQL**
+bazasini bo'lishadi, shuning uchun umumiy kutubxona (`common/`, `domain/`,
+`auth/models.py`) har bir image'ga jamlanadi — ORM modellari bir xil bo'lishi
+uchun. Servislar bir-birining kodini import qilmaydi; faqat broker (hodisalar)
+va gateway (proxy) orqali muloqot qiladi.
 
 ```
 HotelOS/
-├── backend/         # Python servislari (common/, broker/, services/, dashboard/, tests/)
-├── frontend/        # Next.js paneli (enterprise bosqichlarida)
+├── backend/
+│   ├── requirements-base.txt       # umumiy kutubxona deps (har bir servis -r bilan oladi)
+│   ├── Dockerfile                  # to'liq image — faqat migration/seed + lokal all-in-one
+│   ├── common/ · domain/ · auth/models.py   # umumiy kutubxona (bitta DB)
+│   ├── broker/      └─ Dockerfile           → hotelos-broker      (sof stdlib)
+│   ├── auth/        └─ Dockerfile · requirements.txt   → hotelos-auth
+│   ├── gateway/     └─ Dockerfile · requirements.txt   → hotelos-gateway
+│   ├── dashboard/   └─ Dockerfile · requirements.txt   → hotelos-dashboard
+│   └── services/<nom>/  __main__.py · Dockerfile · requirements.txt
+│         reception · housekeeping · room_service · maintenance · billing
+│         concierge · admin · video · media · notifications        → hotelos-<nom>
+├── frontend/        # Next.js paneli
 ├── infra/           # Infratuzilma artefaktlari (kalitlar, konfig)
-├── docker-compose.yml
+├── docker-compose.yml   # har bir servis o'z Dockerfile'idan, o'z image'i bilan
 ├── .env.example     # Barcha sozlamalar; nusxasini .env qiling
 ├── .flake8 · pyproject.toml
 └── README.md · CLAUDE.md
 ```
 
-> Loyiha to'laqonli korporativ PMS sari bosqichma-bosqich kengaymoqda
-> (Postgres, Redis, Auth/RBAC, API Gateway, Next.js, video va h.k.). Hozirgi
-> bosqichda **P0 poydevor** o'rnatildi: monorepo + Postgres/Redis infratuzilmasi
-> + sozlama poydevori (`backend/common/config.py`, `db.py`).
+> Yangi servis qo'shish: `backend/services/<nom>/` papkasini `__main__.py` +
+> `Dockerfile` + `requirements.txt` bilan yarating va `docker-compose.yml` ga
+> bitta blok qo'shing — boshqa servislarga tegmasdan.
 
 ## O'rnatish
 
@@ -214,10 +230,17 @@ cp .env.example .env      # bir marta
 docker compose up --build
 ```
 
-Backend servislari bitta `hotelos-backend:latest` image'dan quriladi (`./backend`
-konteksti). Servislar brokerga `broker`, ma'lumotlar bazasiga `postgres:5432`
-xost nomlari orqali ulanadi va faqat bog'liqliklar "healthy" bo'lgach ishga
-tushadi. Panel <http://127.0.0.1:8000> da ochiladi.
+Har bir backend servis **o'z image'idan** quriladi (`hotelos-reception`,
+`hotelos-housekeeping`, …; build konteksti `./backend`, har biri o'z
+`Dockerfile`'i bilan). Migration/seed esa to'liq `hotelos-migrate` image'ida bir
+marta ishlaydi. Servislar brokerga `broker`, umumiy bazaga `postgres:5432` xost
+nomlari orqali ulanadi va faqat bog'liqliklar "healthy" bo'lgach ishga tushadi.
+Panel <http://127.0.0.1:8000> da ochiladi.
+
+```bash
+docker compose build admin       # faqat bitta servisni qurish
+docker compose up housekeeping   # faqat bittasini ishga tushirish
+```
 
 To'xtatish: `docker compose down` (`-v` bilan ma'lumotlar bazasi ham o'chadi).
 Dockerlangan stack ustida testlar (portlar xostga ochilgan):
@@ -234,10 +257,12 @@ docker compose down                    # to'xtatish
 
 ## Arxitektura
 
-Custom broker + 5 servis. Batafsil `CLAUDE.md` da. Qisqacha: har bir servis
+Custom broker + mustaqil servislar to'plami (har biri alohida backend/image,
+umumiy DB). Batafsil `CLAUDE.md` da. Qisqacha: har bir servis
 `common/broker_client.py` orqali brokerga ulanadi, hodisalarni nashr etadi va
-obuna bo'ladi. Tashqi aktyorlar servislar bilan REST orqali, panel esa WebSocket
-orqali muloqot qiladi.
+obuna bo'ladi. Tashqi aktyorlar gateway (`:8080`) orqali REST bilan, panel esa
+WebSocket orqali muloqot qiladi. Servislar bir-birini hech qachon
+to'g'ridan-to'g'ri chaqirmaydi.
 
 ## Testlar
 

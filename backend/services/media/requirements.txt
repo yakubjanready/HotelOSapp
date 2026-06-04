@@ -1,0 +1,5 @@
+# Service-specific dependencies. Inherits the shared library base.
+-r ../../requirements-base.txt
+
+python-multipart
+minio

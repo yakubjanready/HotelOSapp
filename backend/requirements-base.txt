@@ -1,0 +1,28 @@
+# Shared library base requirements.
+#
+# Every HotelOS backend bundles the shared library (``common/``, ``domain/``,
+# ``auth/models.py``) because all services talk to the SAME database, so they
+# must agree on the ORM models and helpers. These are the third-party packages
+# that shared library needs. Each service's own ``requirements.txt`` pulls this
+# in with ``-r`` and then adds its service-specific extras.
+
+# Web framework (used by common.rest / common.security and every HTTP service)
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+
+# Persistence — one shared PostgreSQL database
+sqlalchemy[asyncio]
+asyncpg
+psycopg2-binary
+
+# Cache / presence / sessions
+redis
+
+# Auth & security (shared JWT verification + password hashing)
+pyjwt[crypto]
+argon2-cffi
+
+# HTTP client (broker-adjacent integration adapters live in common/)
+httpx
